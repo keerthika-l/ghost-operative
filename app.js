@@ -595,7 +595,7 @@
     if (!inGame || !sim) return;
     if (sim.status === "playing") {
       sim.status = "paused";
-      keys.clear();
+      clearHeldKeys();
       pauseBanner.hidden = false;
       playTone(360, 280, 0.08, "sine", 0.04);
     } else if (sim.status === "paused") {
@@ -608,7 +608,7 @@
 
   function exitGame() {
     inGame = false;
-    keys.clear();
+    clearHeldKeys();
     if (rafId) {
       cancelAnimationFrame(rafId);
       rafId = null;
@@ -780,7 +780,7 @@
     const right = keys.has("d") || keys.has("arrowright");
     const up = keys.has("w") || keys.has("arrowup");
     const down = keys.has("s") || keys.has("arrowdown");
-    const running = keys.has("shift");
+    const running = shiftHeld || keys.has("shift");
     const ladder = findLadder(p);
 
     // Climbing logic (properly restore standing height when grabbing a ladder)
@@ -2714,8 +2714,11 @@
     if (e.target === modalBackdrop) closeModal();
   });
 
+  let shiftHeld = false;
+
   document.addEventListener("keydown", (e) => {
     const k = e.key.toLowerCase();
+    shiftHeld = Boolean(e.shiftKey);
     if (inGame) {
       if (!e.repeat && (e.key === "Escape" || k === "p")) { togglePause(); return; }
       if (sim && sim.status === "paused") return;
@@ -2729,6 +2732,7 @@
         playTone(260, 420, 0.1, "sine", 0.04);
       }
       keys.add(k);
+      if (e.shiftKey) keys.add("shift");
       return;
     }
     if (e.key === "Escape") {
@@ -2740,7 +2744,22 @@
     }
   });
 
-  document.addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
+  document.addEventListener("keyup", (e) => {
+    const k = e.key.toLowerCase();
+    shiftHeld = Boolean(e.shiftKey);
+    keys.delete(k);
+    if (!e.shiftKey) keys.delete("shift");
+  });
+
+  function clearHeldKeys() {
+    keys.clear();
+    shiftHeld = false;
+  }
+
+  window.addEventListener("blur", clearHeldKeys);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) clearHeldKeys();
+  });
 
   document.addEventListener("pointerdown", () => {
     if (state.sfxOn || state.musicOn) {
