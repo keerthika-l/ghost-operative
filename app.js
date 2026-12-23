@@ -1,57 +1,21 @@
 (() => {
-  const STORAGE_KEY = "ghost_operative_state_v1";
-
-  const LEVELS = [
-    {
-      id: 1,
-      code: "LEVEL 01",
-      title: "Silent Entry",
-      desc: "Slip past the perimeter sensor grid without tripping an alert."
-    },
-    {
-      id: 2,
-      code: "LEVEL 02",
-      title: "Blind Spot",
-      desc: "Time your movement between overlapping camera sweeps."
-    },
-    {
-      id: 3,
-      code: "LEVEL 03",
-      title: "Relay Breach",
-      desc: "Intercept the coastal relay node and extract the cipher key."
-    },
-    {
-      id: 4,
-      code: "LEVEL 04",
-      title: "Glass Corridor",
-      desc: "Cross the atrium undetected during the guard rotation window."
-    },
-    {
-      id: 5,
-      code: "LEVEL 05",
-      title: "Night Extraction",
-      desc: "Disable the rooftop beacon and reach the extraction point."
-    },
-    {
-      id: 6,
-      code: "LEVEL 06",
-      title: "Zero Trace",
-      desc: "Purge the server logs and vanish before lockdown completes."
-    }
-  ];
+  const STORAGE_KEY = "ghost_operative_v3";
+  const LEVELS = window.GHOST_LEVELS || [];
+  const CW = 960;
+  const CH = 540;
+  const GRAVITY = 1280;
 
   const ALL_GAMES = [
-    { name: "Ghost Operative", desc: "Stealth infiltration & tactical missions", tag: "CURRENT" },
-    { name: "Cipher Breaker", desc: "Timed pattern & code decryption", tag: "SOON" },
-    { name: "Signal Zero", desc: "Covert radio routing puzzle", tag: "SOON" }
+    { name: "Ghost Operative", desc: "2D side-scrolling space stealth across 7 worlds", tag: "PLAYING" },
+    { name: "Cipher Breaker", desc: "Timed pattern & signal decryption", tag: "SOON" },
+    { name: "Orbital Drift", desc: "Zero-gravity precision navigation", tag: "SOON" }
   ];
 
   const DEFAULT_STATE = {
     soundOn: true,
-    difficulty: "Normal",
     reducedMotion: false,
-    // Pre-mark first two levels so completed green ticks are immediately visible
-    completedLevels: [1, 2]
+    difficulty: "Normal",
+    completedLevels: []
   };
 
   function loadState() {
@@ -61,11 +25,9 @@
       const parsed = JSON.parse(raw);
       return {
         soundOn: typeof parsed.soundOn === "boolean" ? parsed.soundOn : true,
-        difficulty: parsed.difficulty || "Normal",
         reducedMotion: Boolean(parsed.reducedMotion),
-        completedLevels: Array.isArray(parsed.completedLevels)
-          ? parsed.completedLevels
-          : [...DEFAULT_STATE.completedLevels]
+        difficulty: parsed.difficulty || "Normal",
+        completedLevels: Array.isArray(parsed.completedLevels) ? parsed.completedLevels : []
       };
     } catch {
       return { ...DEFAULT_STATE };
@@ -83,17 +45,20 @@
   let state = loadState();
   let introTimers = [];
   let inIntro = true;
+  let inGame = false;
   let audioCtx = null;
 
-  // Elements
+  // DOM refs
   const body = document.body;
   const introScreen = document.getElementById("introScreen");
   const introTitle = document.getElementById("introTitle");
   const introLine = document.getElementById("introLine");
+  const introSub = document.getElementById("introSub");
   const skipIntroBtn = document.getElementById("skipIntro");
   const replayIntroBtn = document.getElementById("replayIntro");
-  const dashboard = document.getElementById("dashboard");
+  const completeRestartBtn = document.getElementById("completeRestartBtn");
 
+  const dashboard = document.getElementById("dashboard");
   const completedCountEl = document.getElementById("completedCount");
   const totalCountEl = document.getElementById("totalCount");
   const progressPercentEl = document.getElementById("progressPercent");
@@ -109,415 +74,108 @@
   const soundBtnText = document.getElementById("soundBtnText");
   const allGamesBtn = document.getElementById("allGamesBtn");
 
+  const gameView = document.getElementById("gameView");
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+  const backToDashBtn = document.getElementById("backToDashBtn");
+  const hudLevelMeta = document.getElementById("hudLevelMeta");
+  const hudLevelName = document.getElementById("hudLevelName");
+  const objSwitches = document.getElementById("objSwitches");
+  const objItems = document.getElementById("objItems");
+  const objExit = document.getElementById("objExit");
+  const cloakStatePill = document.getElementById("cloakStatePill");
+  const cloakStateText = document.getElementById("cloakStateText");
+  const energyFill = document.getElementById("energyFill");
+  const energyValue = document.getElementById("energyValue");
+  const gameSoundBtn = document.getElementById("gameSoundBtn");
+  const restartLevelBtn = document.getElementById("restartLevelBtn");
+  const gameFeedback = document.getElementById("gameFeedback");
+  const toggleCloakBtn = document.getElementById("toggleCloakBtn");
+  const interactBtn = document.getElementById("interactBtn");
+
+  const caughtBanner = document.getElementById("caughtBanner");
+  const caughtReason = document.getElementById("caughtReason");
+  const caughtDashBtn = document.getElementById("caughtDashBtn");
+  const caughtRetryBtn = document.getElementById("caughtRetryBtn");
+
+  const completeBanner = document.getElementById("completeBanner");
+  const completeTitle = document.getElementById("completeTitle");
+  const completeText = document.getElementById("completeText");
+  const completeDashBtn = document.getElementById("completeDashBtn");
+  const nextLevelBtn = document.getElementById("nextLevelBtn");
+
   const modalBackdrop = document.getElementById("modalBackdrop");
   const modalTitle = document.getElementById("modalTitle");
   const modalBody = document.getElementById("modalBody");
   const modalClose = document.getElementById("modalClose");
 
-  // Level 1 Safe Room elements
-  const gameView = document.getElementById("gameView");
-  const gameCanvas = document.getElementById("gameCanvas");
-  const gameCtx = gameCanvas.getContext("2d");
-  const backToDashBtn = document.getElementById("backToDashBtn");
-  const returnDashBtn = document.getElementById("returnDashBtn");
-  const replayLevelBtn = document.getElementById("replayLevelBtn");
-  const cloakStatePill = document.getElementById("cloakStatePill");
-  const cloakStateText = document.getElementById("cloakStateText");
-  const energyFill = document.getElementById("energyFill");
-  const energyValue = document.getElementById("energyValue");
-  const taskCloakOn = document.getElementById("taskCloakOn");
-  const taskCloakOff = document.getElementById("taskCloakOff");
-  const taskUseDoor = document.getElementById("taskUseDoor");
-  const gameFeedback = document.getElementById("gameFeedback");
-  const levelCompleteBanner = document.getElementById("levelCompleteBanner");
-  const toggleCloakBtn = document.getElementById("toggleCloakBtn");
-  const interactBtn = document.getElementById("interactBtn");
-
-  // Safe Room game state
-  let inGame = false;
-  let rafId = null;
-  let lastFrameTime = 0;
-  const keysPressed = new Set();
-  const roomBounds = { left: 44, top: 44, right: 796, bottom: 416 };
-  const exitTerminal = { x: 716, y: 230, r: 34 };
-  let safeRoom = createSafeRoomState();
-
-  function createSafeRoomState() {
-    return {
-      x: 340,
-      y: 236,
-      r: 17,
-      speed: 225,
-      ghostMode: false,
-      energy: 100,
-      didCloakOn: false,
-      didCloakOff: false,
-      didUseDoor: false,
-      pulse: 0
-    };
-  }
-
-  function playGhostSound(turningOn) {
-    if (!state.soundOn) return;
-    const ctx = getAudioContext();
-    if (!ctx) return;
-    try {
-      const now = ctx.currentTime;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(turningOn ? 520 : 280, now);
-      osc.frequency.exponentialRampToValueAtTime(turningOn ? 260 : 540, now + 0.18);
-      gain.gain.setValueAtTime(0.06, now);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.21);
-    } catch {
-      // ignore audio errors
-    }
-  }
-
-  function updateSafeRoomHUD() {
-    cloakStatePill.classList.toggle("is-ghost", safeRoom.ghostMode);
-    cloakStateText.textContent = safeRoom.ghostMode ? "GHOST MODE" : "VISIBLE";
-    toggleCloakBtn.textContent = safeRoom.ghostMode
-      ? "Turn Ghost Mode OFF"
-      : "Turn Ghost Mode ON";
-
-    const pct = Math.round(safeRoom.energy);
-    energyFill.style.width = `${pct}%`;
-    energyValue.textContent = `${pct}%`;
-
-    taskCloakOn.classList.toggle("is-done", safeRoom.didCloakOn);
-    taskCloakOff.classList.toggle("is-done", safeRoom.didCloakOff);
-    taskUseDoor.classList.toggle("is-done", safeRoom.didUseDoor);
-  }
-
-  function setGameFeedback(msg) {
-    gameFeedback.textContent = msg;
-  }
-
-  function toggleGhostMode() {
-    if (!inGame || !levelCompleteBanner.hidden) return;
-    if (!safeRoom.ghostMode) {
-      if (safeRoom.energy < 10) {
-        setGameFeedback("Cloak energy low — wait a moment to recharge.");
-        return;
-      }
-      safeRoom.ghostMode = true;
-      safeRoom.didCloakOn = true;
-      playGhostSound(true);
-      setGameFeedback("Ghost Mode ON — you are now invisible. Press Space to turn it off.");
-    } else {
-      safeRoom.ghostMode = false;
-      if (safeRoom.didCloakOn) safeRoom.didCloakOff = true;
-      playGhostSound(false);
-      setGameFeedback("Ghost Mode OFF — visible again! Move to the Exit Terminal and press E.");
-    }
-    updateSafeRoomHUD();
-  }
-
-  function tryInteract() {
-    if (!inGame || !levelCompleteBanner.hidden) return;
-    const dist = Math.hypot(safeRoom.x - exitTerminal.x, safeRoom.y - exitTerminal.y);
-    if (dist > 82) {
-      setGameFeedback("Move closer to the glowing Exit Terminal on the right.");
-      return;
-    }
-    if (safeRoom.ghostMode) {
-      setGameFeedback("You are invisible! Turn Ghost Mode OFF before using objects.");
-      playClickBlip(240);
-      return;
-    }
-    safeRoom.didUseDoor = true;
-    playClickBlip(780);
-    if (!state.completedLevels.includes(1)) {
-      state.completedLevels = [...state.completedLevels, 1];
-      saveState();
-      renderDashboard();
-    }
-    updateSafeRoomHUD();
-    levelCompleteBanner.hidden = false;
-  }
-
-  function drawSafeRoom(dt) {
-    safeRoom.pulse += dt * 3;
-    const ctx = gameCtx;
-    const w = gameCanvas.width;
-    const h = gameCanvas.height;
-
-    ctx.clearRect(0, 0, w, h);
-
-    // Background floor
-    ctx.fillStyle = "#080c12";
-    ctx.fillRect(0, 0, w, h);
-
-    // Safe room interior grid
-    ctx.strokeStyle = "rgba(124, 232, 255, 0.06)";
-    ctx.lineWidth = 1;
-    for (let x = roomBounds.left; x <= roomBounds.right; x += 44) {
-      ctx.beginPath();
-      ctx.moveTo(x, roomBounds.top);
-      ctx.lineTo(x, roomBounds.bottom);
-      ctx.stroke();
-    }
-    for (let y = roomBounds.top; y <= roomBounds.bottom; y += 44) {
-      ctx.beginPath();
-      ctx.moveTo(roomBounds.left, y);
-      ctx.lineTo(roomBounds.right, y);
-      ctx.stroke();
-    }
-
-    // Subtle safe zone floor emblem
-    ctx.save();
-    ctx.font = "600 13px 'JetBrains Mono', monospace";
-    ctx.fillStyle = "rgba(52, 211, 153, 0.24)";
-    ctx.textAlign = "center";
-    ctx.fillText("SAFE ROOM — NO ENEMIES", w / 2, roomBounds.top + 32);
-    ctx.restore();
-
-    // Walls
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
-    ctx.lineWidth = 3;
-    ctx.strokeRect(
-      roomBounds.left,
-      roomBounds.top,
-      roomBounds.right - roomBounds.left,
-      roomBounds.bottom - roomBounds.top
-    );
-
-    // Corner green safe markers
-    ctx.fillStyle = "#34d399";
-    [
-      [roomBounds.left, roomBounds.top],
-      [roomBounds.right, roomBounds.top],
-      [roomBounds.left, roomBounds.bottom],
-      [roomBounds.right, roomBounds.bottom]
-    ].forEach(([cx, cy]) => {
-      ctx.beginPath();
-      ctx.arc(cx, cy, 4, 0, Math.PI * 2);
-      ctx.fill();
-    });
-
-    // Exit Terminal object on the right side
-    const dist = Math.hypot(safeRoom.x - exitTerminal.x, safeRoom.y - exitTerminal.y);
-    const inRange = dist <= 82;
-    const ringRadius = exitTerminal.r + Math.sin(safeRoom.pulse) * 4;
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(exitTerminal.x, exitTerminal.y, ringRadius + 10, 0, Math.PI * 2);
-    ctx.strokeStyle = inRange
-      ? safeRoom.ghostMode
-        ? "rgba(248, 113, 113, 0.65)"
-        : "rgba(52, 211, 153, 0.8)"
-      : "rgba(52, 211, 153, 0.3)";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.fillStyle = "#0e1d1a";
-    ctx.strokeStyle = "#34d399";
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.roundRect(exitTerminal.x - 24, exitTerminal.y - 24, 48, 48, 8);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = "#34d399";
-    ctx.font = "600 10px 'JetBrains Mono', monospace";
-    ctx.textAlign = "center";
-    ctx.fillText("EXIT", exitTerminal.x, exitTerminal.y + 4);
-
-    if (inRange) {
-      ctx.fillStyle = safeRoom.ghostMode ? "#f87171" : "#34d399";
-      ctx.font = "600 11px 'JetBrains Mono', monospace";
-      ctx.fillText(
-        safeRoom.ghostMode ? "BECOME VISIBLE FIRST" : "[E] USE TERMINAL",
-        exitTerminal.x,
-        exitTerminal.y + 52
-      );
-    }
-    ctx.restore();
-
-    // Player Operative
-    ctx.save();
-    if (safeRoom.ghostMode) {
-      ctx.globalAlpha = 0.28 + Math.sin(safeRoom.pulse * 1.4) * 0.08;
-      ctx.shadowColor = "#7ce8ff";
-      ctx.shadowBlur = 18;
-      ctx.fillStyle = "#7ce8ff";
-      ctx.strokeStyle = "#c9f6ff";
-    } else {
-      ctx.globalAlpha = 1;
-      ctx.shadowColor = "rgba(255, 255, 255, 0.25)";
-      ctx.shadowBlur = 12;
-      ctx.fillStyle = "#ffffff";
-      ctx.strokeStyle = "#7ce8ff";
-    }
-
-    // Outer operative aura
-    ctx.beginPath();
-    ctx.arc(safeRoom.x, safeRoom.y, safeRoom.r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.lineWidth = safeRoom.ghostMode ? 2.5 : 1.5;
-    ctx.stroke();
-
-    // Visor dot
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = safeRoom.ghostMode ? "#03131b" : "#0b0f17";
-    ctx.beginPath();
-    ctx.arc(safeRoom.x + 6, safeRoom.y, 4, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Status label beneath player
-    ctx.globalAlpha = 0.9;
-    ctx.font = "600 10px 'JetBrains Mono', monospace";
-    ctx.textAlign = "center";
-    ctx.fillStyle = safeRoom.ghostMode ? "#7ce8ff" : "rgba(255,255,255,0.75)";
-    ctx.fillText(safeRoom.ghostMode ? "GHOST" : "VISIBLE", safeRoom.x, safeRoom.y + 32);
-    ctx.restore();
-  }
-
-  function gameLoop(timestamp) {
-    if (!inGame) return;
-    if (!lastFrameTime) lastFrameTime = timestamp;
-    const dt = Math.min(0.05, (timestamp - lastFrameTime) / 1000);
-    lastFrameTime = timestamp;
-
-    if (levelCompleteBanner.hidden) {
-      let dx = 0;
-      let dy = 0;
-      if (keysPressed.has("w") || keysPressed.has("arrowup")) dy -= 1;
-      if (keysPressed.has("s") || keysPressed.has("arrowdown")) dy += 1;
-      if (keysPressed.has("a") || keysPressed.has("arrowleft")) dx -= 1;
-      if (keysPressed.has("d") || keysPressed.has("arrowright")) dx += 1;
-
-      if (dx !== 0 || dy !== 0) {
-        const len = Math.hypot(dx, dy);
-        safeRoom.x += (dx / len) * safeRoom.speed * dt;
-        safeRoom.y += (dy / len) * safeRoom.speed * dt;
-        safeRoom.x = Math.max(roomBounds.left + safeRoom.r + 4, Math.min(roomBounds.right - safeRoom.r - 4, safeRoom.x));
-        safeRoom.y = Math.max(roomBounds.top + safeRoom.r + 4, Math.min(roomBounds.bottom - safeRoom.r - 4, safeRoom.y));
-      }
-
-      if (safeRoom.ghostMode) {
-        safeRoom.energy = Math.max(0, safeRoom.energy - 14 * dt);
-        if (safeRoom.energy <= 0) {
-          safeRoom.ghostMode = false;
-          if (safeRoom.didCloakOn) safeRoom.didCloakOff = true;
-          playGhostSound(false);
-          setGameFeedback("Cloak energy depleted — you became visible again.");
-        }
-      } else {
-        safeRoom.energy = Math.min(100, safeRoom.energy + 28 * dt);
-      }
-      updateSafeRoomHUD();
-    }
-
-    drawSafeRoom(dt);
-    rafId = requestAnimationFrame(gameLoop);
-  }
-
-  function startLevel1SafeRoom() {
-    closeModal();
-    inGame = true;
-    keysPressed.clear();
-    safeRoom = createSafeRoomState();
-    levelCompleteBanner.hidden = true;
-    setGameFeedback("Safe room active. Press Space or Shift to turn Ghost Mode ON.");
-    updateSafeRoomHUD();
-    gameView.hidden = false;
-    lastFrameTime = 0;
-    if (rafId) cancelAnimationFrame(rafId);
-    rafId = requestAnimationFrame(gameLoop);
-  }
-
-  function exitSafeRoom() {
-    inGame = false;
-    keysPressed.clear();
-    if (rafId) {
-      cancelAnimationFrame(rafId);
-      rafId = null;
-    }
-    gameView.hidden = true;
-    renderDashboard();
-  }
-
-  // Audio helpers
-  function getAudioContext() {
+  // Audio
+  function getAudio() {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return null;
     if (!audioCtx) audioCtx = new Ctx();
-    if (audioCtx.state === "suspended") {
-      audioCtx.resume().catch(() => {});
-    }
+    if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
     return audioCtx;
+  }
+
+  function playTone(freq, endFreq, dur, type = "sine", vol = 0.05) {
+    if (!state.soundOn) return;
+    const ac = getAudio();
+    if (!ac) return;
+    try {
+      const now = ac.currentTime;
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (endFreq !== freq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + dur);
+      gain.gain.setValueAtTime(vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      osc.connect(gain);
+      gain.connect(ac.destination);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+    } catch {
+      // ignore
+    }
   }
 
   function playIntroSound() {
     if (!state.soundOn) return;
-    const ctx = getAudioContext();
-    if (!ctx) return;
-
+    const ac = getAudio();
+    if (!ac) return;
     try {
-      const now = ctx.currentTime;
-      const masterGain = ctx.createGain();
-      masterGain.gain.setValueAtTime(0.0001, now);
-      masterGain.gain.exponentialRampToValueAtTime(0.11, now + 0.55);
-      masterGain.gain.exponentialRampToValueAtTime(0.0001, now + 2.8);
-
-      const filter = ctx.createBiquadFilter();
+      const now = ac.currentTime;
+      const master = ac.createGain();
+      master.gain.setValueAtTime(0.0001, now);
+      master.gain.exponentialRampToValueAtTime(0.11, now + 0.55);
+      master.gain.exponentialRampToValueAtTime(0.0001, now + 2.6);
+      const filter = ac.createBiquadFilter();
       filter.type = "lowpass";
       filter.frequency.setValueAtTime(420, now);
-      filter.frequency.exponentialRampToValueAtTime(1150, now + 0.9);
-      filter.frequency.exponentialRampToValueAtTime(340, now + 2.7);
-      filter.Q.setValueAtTime(2.2, now);
-
-      filter.connect(masterGain);
-      masterGain.connect(ctx.destination);
-
-      [196, 293.66, 392].forEach((freq, idx) => {
-        const osc = ctx.createOscillator();
-        const oscGain = ctx.createGain();
-        osc.type = idx === 0 ? "sine" : "triangle";
-        osc.frequency.setValueAtTime(freq, now);
-        oscGain.gain.setValueAtTime(idx === 0 ? 0.55 : 0.22, now);
-        osc.connect(oscGain);
-        oscGain.connect(filter);
+      filter.frequency.exponentialRampToValueAtTime(1180, now + 0.9);
+      filter.frequency.exponentialRampToValueAtTime(340, now + 2.5);
+      filter.connect(master);
+      master.connect(ac.destination);
+      [196, 293.66, 392].forEach((f, i) => {
+        const osc = ac.createOscillator();
+        const g = ac.createGain();
+        osc.type = i === 0 ? "sine" : "triangle";
+        osc.frequency.setValueAtTime(f, now);
+        g.gain.setValueAtTime(i === 0 ? 0.5 : 0.2, now);
+        osc.connect(g);
+        g.connect(filter);
         osc.start(now);
-        osc.stop(now + 2.9);
+        osc.stop(now + 2.7);
       });
     } catch {
-      // ignore audio errors
+      // ignore
     }
   }
 
-  function playClickBlip(freq = 520) {
-    if (!state.soundOn) return;
-    const ctx = getAudioContext();
-    if (!ctx) return;
-    try {
-      const now = ctx.currentTime;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(freq, now);
-      gain.gain.setValueAtTime(0.04, now);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.1);
-    } catch {
-      // ignore audio errors
-    }
-  }
-
-  // Phase 1 Intro Sequence
+  // Title Card
   function clearIntroTimers() {
-    introTimers.forEach((id) => clearTimeout(id));
+    introTimers.forEach(clearTimeout);
     introTimers = [];
   }
 
@@ -525,11 +183,10 @@
     if (!inIntro) return;
     inIntro = false;
     clearIntroTimers();
-
     introTitle.classList.add("is-fading-out");
     introLine.classList.add("is-fading-out");
+    introSub.classList.add("is-fading-out");
     introScreen.classList.add("is-hidden");
-
     body.classList.remove("phase-intro");
     dashboard.setAttribute("aria-hidden", "false");
     dashboard.classList.add("is-active");
@@ -537,75 +194,59 @@
 
   function runIntroSequence() {
     clearIntroTimers();
-    inIntro = true;
+    exitGame();
     closeModal();
-
+    inIntro = true;
     body.classList.add("phase-intro");
     dashboard.classList.remove("is-active");
     dashboard.setAttribute("aria-hidden", "true");
     introScreen.classList.remove("is-hidden");
     introTitle.classList.remove("is-visible", "is-fading-out");
     introLine.classList.remove("is-visible", "is-fading-out");
+    introSub.classList.remove("is-visible", "is-fading-out");
 
-    introTimers.push(
-      setTimeout(() => {
-        introTitle.classList.add("is-visible");
-        introLine.classList.add("is-visible");
-        playIntroSound();
-      }, 320)
-    );
-
-    introTimers.push(
-      setTimeout(() => {
-        introTitle.classList.add("is-fading-out");
-        introLine.classList.add("is-fading-out");
-      }, 3200)
-    );
-
-    introTimers.push(
-      setTimeout(() => {
-        enterDashboard();
-      }, 4150)
-    );
+    introTimers.push(setTimeout(() => {
+      introTitle.classList.add("is-visible");
+      introLine.classList.add("is-visible");
+      introSub.classList.add("is-visible");
+      playIntroSound();
+    }, 260));
+    introTimers.push(setTimeout(() => {
+      introTitle.classList.add("is-fading-out");
+      introLine.classList.add("is-fading-out");
+      introSub.classList.add("is-fading-out");
+    }, 2900));
+    introTimers.push(setTimeout(enterDashboard, 3700));
   }
 
-  // Dashboard Rendering
+  // Dashboard
   function updateSoundUI() {
     soundToggleBtn.setAttribute("aria-pressed", String(state.soundOn));
     soundBtnText.textContent = state.soundOn ? "Sound: On" : "Sound: Off";
+    gameSoundBtn.textContent = state.soundOn ? "🔊" : "🔇";
   }
 
   function applyMotionPref() {
     body.classList.toggle("reduced-motion", state.reducedMotion);
   }
 
-  function renderProgress() {
-    const total = LEVELS.length;
-    const completed = LEVELS.filter((lvl) => state.completedLevels.includes(lvl.id)).length;
-    const percent = Math.round((completed / total) * 100);
-
-    completedCountEl.textContent = String(completed);
-    totalCountEl.textContent = String(total);
-    progressPercentEl.textContent = `${percent}%`;
-    progressTrackEl.setAttribute("aria-valuenow", String(percent));
-    progressFillEl.style.width = `${percent}%`;
-
-    const next = LEVELS.find((lvl) => !state.completedLevels.includes(lvl.id));
-    if (next) {
-      progressHintEl.textContent = `Next mission: ${next.code} — ${next.title}`;
-    } else {
-      progressHintEl.textContent = "All missions completed. Operative status: Elite.";
-    }
+  function tickSVG() {
+    return `<span class="tick-badge" title="Completed" aria-label="Completed"><svg viewBox="0 0 16 16" aria-hidden="true"><polyline points="3.5 8.5 6.8 11.8 12.8 4.8"></polyline></svg></span>`;
   }
 
-  function createTickSVG() {
-    return `
-      <span class="tick-badge" title="Completed" aria-label="Completed">
-        <svg viewBox="0 0 16 16" aria-hidden="true">
-          <polyline points="3.5 8.5 6.8 11.8 12.8 4.8"></polyline>
-        </svg>
-      </span>
-    `;
+  function renderProgress() {
+    const total = LEVELS.length;
+    const completed = LEVELS.filter((l) => state.completedLevels.includes(l.id)).length;
+    const pct = total ? Math.round((completed / total) * 100) : 0;
+    completedCountEl.textContent = String(completed);
+    totalCountEl.textContent = String(total);
+    progressPercentEl.textContent = `${pct}%`;
+    progressTrackEl.setAttribute("aria-valuenow", String(pct));
+    progressFillEl.style.width = `${pct}%`;
+    const next = LEVELS.find((l) => !state.completedLevels.includes(l.id));
+    progressHintEl.textContent = next
+      ? `Next mission: ${next.code} — ${next.title} (${next.difficulty})`
+      : "All 7 space missions completed!";
   }
 
   function renderLevels() {
@@ -617,16 +258,22 @@
       card.className = "level-card" + (done ? " is-completed" : "");
       card.innerHTML = `
         <div class="level-card-top">
-          <span class="level-num">${lvl.code}</span>
-          ${done ? createTickSVG() : '<span class="pending-dot" aria-hidden="true"></span>'}
+          <div class="level-num-wrap">
+            <span class="level-num">${lvl.code}</span>
+            <span class="diff-pill ${lvl.diffClass}">${lvl.difficulty}</span>
+          </div>
+          ${done ? tickSVG() : '<span class="pending-dot" aria-hidden="true"></span>'}
         </div>
         <div class="level-title">${lvl.title}</div>
         <p class="level-desc">${lvl.desc}</p>
-        <div class="level-status">${done ? "COMPLETED" : "READY"}</div>
+        <div class="level-footer">
+          <span class="level-status">${done ? "COMPLETED" : "READY"}</span>
+          <span class="level-theme-dot" style="background:${lvl.theme.accent}" title="${lvl.environment}"></span>
+        </div>
       `;
       card.addEventListener("click", () => {
-        playClickBlip(560);
-        openLevelModal(lvl);
+        playTone(540, 620, 0.08);
+        startLevel(lvl.id);
       });
       levelsGridEl.appendChild(card);
     });
@@ -640,13 +287,12 @@
   }
 
   // Modals
-  function openModal(title, contentElOrHtml) {
+  function openModal(title, content) {
     modalTitle.textContent = title;
-    if (typeof contentElOrHtml === "string") {
-      modalBody.innerHTML = contentElOrHtml;
-    } else {
+    if (typeof content === "string") modalBody.innerHTML = content;
+    else {
       modalBody.innerHTML = "";
-      modalBody.appendChild(contentElOrHtml);
+      modalBody.appendChild(content);
     }
     modalBackdrop.hidden = false;
   }
@@ -656,66 +302,8 @@
     modalBody.innerHTML = "";
   }
 
-  function openLevelModal(lvl) {
-    const isDone = state.completedLevels.includes(lvl.id);
-    const wrap = document.createElement("div");
-    wrap.style.display = "flex";
-    wrap.style.flexDirection = "column";
-    wrap.style.gap = "14px";
-
-    if (lvl.id === 1) {
-      wrap.innerHTML = `
-        <div style="display:flex;align-items:center;justify-content:space-between;">
-          <span class="section-label">${lvl.code} · SAFE ROOM</span>
-          ${isDone ? createTickSVG() : ""}
-        </div>
-        <p>${lvl.desc} Start inside a safe room and practice turning Ghost Mode on and off.</p>
-        <div class="modal-actions">
-          <button type="button" class="ghost-btn" id="modalDismiss">Close</button>
-          <button type="button" class="action-btn action-btn--primary" id="enterSafeRoomBtn">Enter Safe Room</button>
-        </div>
-      `;
-      wrap.querySelector("#modalDismiss").addEventListener("click", closeModal);
-      wrap.querySelector("#enterSafeRoomBtn").addEventListener("click", () => {
-        playClickBlip(640);
-        startLevel1SafeRoom();
-      });
-      openModal(lvl.title, wrap);
-      return;
-    }
-
-    wrap.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:space-between;">
-        <span class="section-label">${lvl.code} · ${state.difficulty.toUpperCase()}</span>
-        ${isDone ? createTickSVG() : ""}
-      </div>
-      <p>${lvl.desc}</p>
-      <div class="modal-actions">
-        <button type="button" class="ghost-btn" id="modalDismiss">Close</button>
-        <button type="button" class="action-btn action-btn--primary" id="modalToggleDone">
-          ${isDone ? "Mark Incomplete" : "Complete Level"}
-        </button>
-      </div>
-    `;
-
-    wrap.querySelector("#modalDismiss").addEventListener("click", closeModal);
-    wrap.querySelector("#modalToggleDone").addEventListener("click", () => {
-      if (state.completedLevels.includes(lvl.id)) {
-        state.completedLevels = state.completedLevels.filter((id) => id !== lvl.id);
-      } else {
-        state.completedLevels = [...state.completedLevels, lvl.id];
-        playClickBlip(720);
-      }
-      saveState();
-      renderDashboard();
-      closeModal();
-    });
-
-    openModal(lvl.title, wrap);
-  }
-
   function openHowToPlay() {
-    playClickBlip();
+    playTone(520, 580, 0.07);
     openModal(
       "How to Play",
       `
@@ -723,220 +311,1409 @@
         <li>
           <span class="howto-step">01</span>
           <div class="howto-content">
-            <strong>Move</strong>
-            <span>Navigate quietly through each area and stay out of guard and camera sightlines.</span>
+            <strong>Walk, Run, Jump, Crouch &amp; Climb</strong>
             <div class="howto-keys">
-              <kbd class="keycap">W</kbd>
-              <kbd class="keycap">A</kbd>
-              <kbd class="keycap">S</kbd>
-              <kbd class="keycap">D</kbd>
-              <span>or</span>
-              <kbd class="keycap">↑</kbd>
-              <kbd class="keycap">↓</kbd>
-              <kbd class="keycap">←</kbd>
-              <kbd class="keycap">→</kbd>
+              <kbd class="keycap">A</kbd><kbd class="keycap">D</kbd> Walk ·
+              <kbd class="keycap">Shift</kbd> Run ·
+              <kbd class="keycap">Space</kbd> Jump ·
+              <kbd class="keycap">S</kbd> Crouch ·
+              <kbd class="keycap">W</kbd>/<kbd class="keycap">S</kbd> Climb ladders
             </div>
           </div>
         </li>
         <li>
           <span class="howto-step">02</span>
           <div class="howto-content">
-            <strong>Become Invisible</strong>
-            <span>Toggle your Ghost Cloak to turn invisible and slip past guards or security sweeps. Your cloak energy drains while hidden and recharges once you are visible.</span>
+            <strong>Become Transparent Blue (Invisible)</strong>
+            <span>Turn Ghost Mode ON to slip past moving lasers, floating drones, cameras, and guards.</span>
             <div class="howto-keys">
-              <kbd class="keycap">Space</kbd>
-              <span>or</span>
-              <kbd class="keycap">Shift</kbd>
-              <span>— Toggle Ghost Cloak</span>
+              <kbd class="keycap">G</kbd><span>or</span><kbd class="keycap">F</kbd><span>— Toggle Ghost Mode</span>
             </div>
           </div>
         </li>
         <li>
           <span class="howto-step">03</span>
           <div class="howto-content">
-            <strong>Use Objects (When Visible)</strong>
-            <span>You cannot interact while invisible. Turn your cloak <strong>off</strong> to become visible again, then interact with doors, switches, terminals, and keycards.</span>
-            <div class="howto-keys">
-              <kbd class="keycap">E</kbd>
-              <span>— Use nearby object</span>
-            </div>
+            <strong>Become Visible to Interact</strong>
+            <span>While invisible you <strong>cannot interact</strong>. Turn Ghost Mode OFF, then press <kbd class="keycap">E</kbd> to flip switches, collect items, and open the airlock.</span>
           </div>
         </li>
       </ul>
       <div class="howto-tip">
-        <strong>Core loop:</strong> Move into position → Become invisible to pass danger → Become visible again → Press <kbd class="keycap">E</kbd> to use objects.
+        <strong>Tip:</strong> Crouch (<kbd class="keycap">S</kbd>) for a lower profile, or cloak (<kbd class="keycap">G</kbd>) to pass right through laser beams and drone scanners.
       </div>
       <div class="modal-actions">
         <button type="button" class="action-btn action-btn--primary" id="howtoGotIt">Got It</button>
       </div>
       `
     );
-    const gotItBtn = document.getElementById("howtoGotIt");
-    if (gotItBtn) gotItBtn.addEventListener("click", closeModal);
+    document.getElementById("howtoGotIt").addEventListener("click", closeModal);
   }
 
   function openSettings() {
-    playClickBlip();
+    playTone(500, 540, 0.07);
     const wrap = document.createElement("div");
-    wrap.style.display = "flex";
-    wrap.style.flexDirection = "column";
-    wrap.style.gap = "12px";
-
+    wrap.style.cssText = "display:flex;flex-direction:column;gap:12px;";
     wrap.innerHTML = `
       <label class="setting-row">
         <span>Sound Effects</span>
-        <input type="checkbox" id="settingSound" ${state.soundOn ? "checked" : ""} />
+        <input type="checkbox" id="setSound" ${state.soundOn ? "checked" : ""} />
       </label>
       <label class="setting-row">
-        <span>Difficulty</span>
-        <select id="settingDifficulty" class="setting-select">
-          <option value="Stealth" ${state.difficulty === "Stealth" ? "selected" : ""}>Stealth</option>
-          <option value="Normal" ${state.difficulty === "Normal" ? "selected" : ""}>Normal</option>
-          <option value="Ghost" ${state.difficulty === "Ghost" ? "selected" : ""}>Ghost</option>
+        <span>Hazard Speed</span>
+        <select id="setDiff" class="setting-select">
+          <option value="Relaxed" ${state.difficulty === "Relaxed" ? "selected" : ""}>Relaxed (0.8×)</option>
+          <option value="Normal" ${state.difficulty === "Normal" ? "selected" : ""}>Normal (1.0×)</option>
+          <option value="Hardcore" ${state.difficulty === "Hardcore" ? "selected" : ""}>Hardcore (1.2×)</option>
         </select>
       </label>
       <label class="setting-row">
         <span>Reduced Motion</span>
-        <input type="checkbox" id="settingMotion" ${state.reducedMotion ? "checked" : ""} />
+        <input type="checkbox" id="setMotion" ${state.reducedMotion ? "checked" : ""} />
       </label>
       <div class="setting-row">
-        <span>Reset Progress</span>
-        <button type="button" class="danger-btn" id="resetProgressBtn">Reset</button>
+        <span>Complete Restart (Clear All Progress)</span>
+        <button type="button" class="danger-btn" id="setRestart">Restart</button>
       </div>
     `;
-
-    wrap.querySelector("#settingSound").addEventListener("change", (e) => {
+    wrap.querySelector("#setSound").addEventListener("change", (e) => {
       state.soundOn = e.target.checked;
       saveState();
       updateSoundUI();
-      if (state.soundOn) playClickBlip(600);
     });
-
-    wrap.querySelector("#settingDifficulty").addEventListener("change", (e) => {
+    wrap.querySelector("#setDiff").addEventListener("change", (e) => {
       state.difficulty = e.target.value;
       saveState();
-      playClickBlip(480);
     });
-
-    wrap.querySelector("#settingMotion").addEventListener("change", (e) => {
+    wrap.querySelector("#setMotion").addEventListener("change", (e) => {
       state.reducedMotion = e.target.checked;
       saveState();
       applyMotionPref();
     });
-
-    wrap.querySelector("#resetProgressBtn").addEventListener("click", () => {
-      state.completedLevels = [];
-      saveState();
-      renderDashboard();
+    wrap.querySelector("#setRestart").addEventListener("click", () => {
       closeModal();
+      openCompleteRestartConfirm();
     });
-
     openModal("Settings", wrap);
   }
 
   function openAllGames() {
-    playClickBlip();
-    const listHtml = ALL_GAMES.map(
-      (game) => `
+    playTone(520, 600, 0.07);
+    const html = ALL_GAMES.map(
+      (g) => `
       <div class="game-item">
-        <div>
-          <strong>${game.name}</strong>
-          <span>${game.desc}</span>
-        </div>
-        <span class="game-tag">${game.tag}</span>
-      </div>
-    `
+        <div><strong>${g.name}</strong><span>${g.desc}</span></div>
+        <span class="game-tag">${g.tag}</span>
+      </div>`
     ).join("");
-
-    openModal("All Games", `<div class="games-list">${listHtml}</div>`);
+    openModal("All Games", `<div class="games-list">${html}</div>`);
   }
 
-  // Event Listeners
+  function openCompleteRestartConfirm() {
+    const wrap = document.createElement("div");
+    wrap.style.cssText = "display:flex;flex-direction:column;gap:14px;";
+    wrap.innerHTML = `
+      <p>This will clear all <strong>${state.completedLevels.length} completed level(s)</strong> and restart Ghost Operative from the title card.</p>
+      <div class="modal-actions">
+        <button type="button" class="ghost-btn" id="cancelRestart">Cancel</button>
+        <button type="button" class="danger-btn" id="confirmRestart">Complete Restart</button>
+      </div>
+    `;
+    wrap.querySelector("#cancelRestart").addEventListener("click", closeModal);
+    wrap.querySelector("#confirmRestart").addEventListener("click", () => {
+      state.completedLevels = [];
+      saveState();
+      closeModal();
+      renderDashboard();
+      runIntroSequence();
+    });
+    openModal("Complete Restart", wrap);
+  }
+
+  // ==============================
+  // SIDE-SCROLLING STEALTH ENGINE
+  // ==============================
+  const keys = new Set();
+  let rafId = null;
+  let lastTs = 0;
+  let levelDef = null;
+  let sim = null;
+
+  function speedScale() {
+    if (state.difficulty === "Relaxed") return 0.8;
+    if (state.difficulty === "Hardcore") return 1.2;
+    return 1.0;
+  }
+
+  function startLevel(levelId) {
+    levelDef = LEVELS.find((l) => l.id === levelId) || LEVELS[0];
+    closeModal();
+    inGame = true;
+    keys.clear();
+
+    sim = {
+      time: 0,
+      status: "playing",
+      player: {
+        x: levelDef.playerStart.x,
+        y: levelDef.playerStart.y,
+        w: 24,
+        h: 48,
+        vx: 0,
+        vy: 0,
+        facing: 1,
+        onGround: false,
+        crouching: false,
+        climbing: false,
+        running: false,
+        walkPhase: 0
+      },
+      ghostMode: false,
+      energy: 100,
+      switches: levelDef.switches.map((s) => ({ ...s, active: false })),
+      items: levelDef.items.map((it) => ({ ...it, collected: false })),
+      lasers: levelDef.lasers.map((ls) => ({ ...ls, curX: ls.x, active: true })),
+      drones: levelDef.drones.map((d) => ({ ...d, dir: 1 })),
+      cameras: levelDef.cameras.map((c) => ({ ...c, curAngle: c.angle })),
+      guards: levelDef.guards.map((g) => ({ ...g, dir: 1, walkPhase: 0 })),
+      movingPlatforms: (levelDef.movingPlatforms || []).map((mp) => ({ ...mp, prevX: mp.x })),
+      alienPlants: (levelDef.alienPlants || []).map((ap) => ({ ...ap, tipX: ap.x, tipY: ap.y - ap.h })),
+      timedGates: (levelDef.timedGates || []).map((tg) => ({ ...tg, isOpen: true })),
+      stars: Array.from({ length: 54 }, (_, i) => ({
+        x: (i * 197) % CW,
+        y: (i * 89) % 340,
+        r: i % 3 === 0 ? 1.8 : 1.1
+      }))
+    };
+
+    hudLevelMeta.textContent = `${levelDef.code} · ${levelDef.difficulty.toUpperCase()}`;
+    hudLevelName.textContent = levelDef.title;
+    caughtBanner.hidden = true;
+    completeBanner.hidden = true;
+    gameFeedback.textContent = `${levelDef.environment} — A/D Walk · Shift Run · Space Jump · S Crouch · G Ghost Mode · E Use`;
+    gameView.hidden = false;
+    updateGameHUD();
+
+    lastTs = 0;
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function exitGame() {
+    inGame = false;
+    keys.clear();
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    gameView.hidden = true;
+    renderDashboard();
+  }
+
+  function isAirlockUnlocked() {
+    return sim.switches.every((s) => s.active) && sim.items.every((i) => i.collected);
+  }
+
+  function updateGameHUD() {
+    if (!sim) return;
+    const swDone = sim.switches.filter((s) => s.active).length;
+    const itDone = sim.items.filter((i) => i.collected).length;
+    const open = isAirlockUnlocked();
+
+    objSwitches.textContent = `Switches: ${swDone}/${sim.switches.length}`;
+    objSwitches.classList.toggle("is-done", swDone === sim.switches.length);
+    objItems.textContent = `Items: ${itDone}/${sim.items.length}`;
+    objItems.classList.toggle("is-done", itDone === sim.items.length);
+    objExit.textContent = open ? "Airlock: OPEN" : "Airlock: LOCKED";
+    objExit.classList.toggle("is-open", open);
+
+    cloakStatePill.classList.toggle("is-ghost", sim.ghostMode);
+    cloakStateText.textContent = sim.ghostMode ? "INVISIBLE" : "VISIBLE";
+    toggleCloakBtn.textContent = sim.ghostMode ? "Ghost Mode: ON (G)" : "Ghost Mode: OFF (G)";
+
+    const pct = Math.round(sim.energy);
+    energyFill.style.width = `${pct}%`;
+    energyValue.textContent = `${pct}%`;
+  }
+
+  function toggleGhost() {
+    if (!inGame || !sim || sim.status !== "playing") return;
+    if (!sim.ghostMode) {
+      if (sim.energy < 12) {
+        gameFeedback.textContent = "Cloak energy low — become visible to recharge.";
+        playTone(220, 180, 0.08, "sawtooth", 0.03);
+        return;
+      }
+      sim.ghostMode = true;
+      gameFeedback.textContent = "Invisible (transparent blue glow)! Avoid hazards, turn OFF to interact.";
+      playTone(540, 260, 0.18, "sine", 0.05);
+    } else {
+      sim.ghostMode = false;
+      gameFeedback.textContent = "Visible again — press E to use switches, collect items, or open the airlock.";
+      playTone(260, 560, 0.18, "sine", 0.05);
+    }
+    updateGameHUD();
+  }
+
+  function tryInteract() {
+    if (!inGame || !sim || sim.status !== "playing") return;
+    if (sim.ghostMode) {
+      gameFeedback.textContent = "Cannot interact while invisible! Turn Ghost Mode OFF first (G/F).";
+      playTone(210, 160, 0.12, "square", 0.035);
+      return;
+    }
+    const p = sim.player;
+    const px = p.x + p.w / 2;
+    const py = p.y + p.h / 2;
+
+    for (const sw of sim.switches) {
+      if (!sw.active && Math.hypot(px - sw.x, py - sw.y) < 52) {
+        sw.active = true;
+        playTone(440, 740, 0.12, "triangle", 0.06);
+        gameFeedback.textContent = `${sw.label} activated!`;
+        updateGameHUD();
+        return;
+      }
+    }
+    for (const it of sim.items) {
+      if (!it.collected && Math.hypot(px - it.x, py - it.y) < 52) {
+        it.collected = true;
+        playTone(580, 920, 0.14, "sine", 0.06);
+        gameFeedback.textContent = `Collected ${it.label}!`;
+        updateGameHUD();
+        return;
+      }
+    }
+    const al = levelDef.airlock;
+    if (Math.hypot(px - (al.x + al.w / 2), py - (al.y + al.h / 2)) < 68) {
+      if (isAirlockUnlocked()) completeLevel();
+      else gameFeedback.textContent = "Airlock locked — flip all switches & collect all items first.";
+      return;
+    }
+    gameFeedback.textContent = "Move closer to a switch, item, or the airlock.";
+  }
+
+  function triggerCaught(reason) {
+    if (sim.status !== "playing") return;
+    sim.status = "caught";
+    playTone(240, 95, 0.35, "sawtooth", 0.07);
+    caughtReason.textContent = reason;
+    caughtBanner.hidden = false;
+  }
+
+  function completeLevel() {
+    if (sim.status !== "playing") return;
+    sim.status = "complete";
+    playTone(523, 784, 0.22, "triangle", 0.07);
+    setTimeout(() => playTone(659, 1046, 0.28, "sine", 0.06), 120);
+
+    if (!state.completedLevels.includes(levelDef.id)) {
+      state.completedLevels = [...state.completedLevels, levelDef.id];
+      saveState();
+      renderDashboard();
+    }
+
+    const nextIdx = LEVELS.findIndex((l) => l.id === levelDef.id) + 1;
+    const next = LEVELS[nextIdx];
+    completeTitle.textContent = `${levelDef.title} Complete!`;
+    completeText.textContent = next
+      ? `Green tick earned on a white circle! Next: ${next.title}.`
+      : "You cleared every mission including the Bonus Mysterious Wreck!";
+    nextLevelBtn.textContent = next ? "Next Level" : "Back to Dashboard";
+    completeBanner.hidden = false;
+  }
+
+  function rectsOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
+    return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+  }
+
+  function findLadder(p) {
+    const px = p.x + p.w / 2;
+    return levelDef.ladders.find(
+      (lad) => px >= lad.x - 14 && px <= lad.x + 28 && p.y + p.h >= lad.y - 6 && p.y <= lad.y + lad.h
+    );
+  }
+
+  function update(dt) {
+    if (!sim || sim.status !== "playing") return;
+    sim.time += dt;
+    const mul = speedScale();
+    const p = sim.player;
+
+    const left = keys.has("a") || keys.has("arrowleft");
+    const right = keys.has("d") || keys.has("arrowright");
+    const up = keys.has("w") || keys.has("arrowup");
+    const down = keys.has("s") || keys.has("arrowdown");
+    const running = keys.has("shift");
+    const ladder = findLadder(p);
+
+    // Climbing logic
+    if (ladder && (up || down)) {
+      p.climbing = true;
+      p.crouching = false;
+      p.vy = 0;
+    } else if (!ladder) {
+      p.climbing = false;
+    }
+
+    // Crouch logic (only on ground and not climbing)
+    const wantCrouch = !p.climbing && p.onGround && down;
+    if (wantCrouch && !p.crouching) {
+      p.crouching = true;
+      p.y += 18;
+      p.h = 30;
+    } else if (!wantCrouch && p.crouching) {
+      p.crouching = false;
+      p.y -= 18;
+      p.h = 48;
+    }
+
+    // Horizontal movement
+    p.running = running && !p.crouching && (left || right);
+    const moveSpeed = p.crouching ? 105 : p.running ? 265 : 175;
+    if (left && !right) {
+      p.vx = -moveSpeed;
+      p.facing = -1;
+    } else if (right && !left) {
+      p.vx = moveSpeed;
+      p.facing = 1;
+    } else {
+      p.vx = 0;
+    }
+
+    p.x = Math.max(8, Math.min(CW - p.w - 8, p.x + p.vx * dt));
+    if (Math.abs(p.vx) > 10 && (p.onGround || p.climbing)) {
+      p.walkPhase += dt * (p.running ? 14 : 9);
+    }
+
+    // Update moving platforms first
+    for (const mp of sim.movingPlatforms) {
+      mp.prevX = mp.x;
+      mp.x += mp.dir * mp.speed * mul * dt;
+      if (mp.x <= mp.x1) { mp.x = mp.x1; mp.dir = 1; }
+      if (mp.x >= mp.x2) { mp.x = mp.x2; mp.dir = -1; }
+    }
+
+    // Update timed airlock gates
+    for (const tg of sim.timedGates) {
+      const cycle = ((sim.time + tg.phase) % tg.period) / tg.period;
+      tg.isOpen = cycle < tg.openRatio;
+    }
+
+    // Vertical movement
+    if (p.climbing) {
+      if (up) p.y -= 145 * dt;
+      else if (down) p.y += 145 * dt;
+      p.onGround = false;
+    } else {
+      p.vy += GRAVITY * dt;
+      const prevBottom = p.y + p.h;
+      p.y += p.vy * dt;
+      p.onGround = false;
+
+      // One-way top platform landings + floor + moving platforms
+      const allPlats = [...levelDef.platforms, ...sim.movingPlatforms];
+      for (const plat of allPlats) {
+        if (
+          p.vy >= 0 &&
+          p.x + p.w > plat.x + 2 &&
+          p.x < plat.x + plat.w - 2 &&
+          prevBottom <= plat.y + 12 &&
+          p.y + p.h >= plat.y
+        ) {
+          p.y = plat.y - p.h;
+          p.vy = 0;
+          p.onGround = true;
+          if (typeof plat.prevX === "number") {
+            p.x = Math.max(8, Math.min(CW - p.w - 8, p.x + (plat.x - plat.prevX)));
+          }
+        }
+      }
+    }
+
+    // Block player on closed timed gates
+    for (const tg of sim.timedGates) {
+      if (!tg.isOpen && rectsOverlap(p.x, p.y, p.w, p.h, tg.x, tg.y, tg.w, tg.h)) {
+        if (p.x + p.w / 2 < tg.x + tg.w / 2) p.x = tg.x - p.w;
+        else p.x = tg.x + tg.w;
+      }
+    }
+
+    p.y = Math.max(20, Math.min(CH - p.h, p.y));
+
+    // Energy drain / recharge
+    if (sim.ghostMode) {
+      sim.energy = Math.max(0, sim.energy - levelDef.drainRate * dt);
+      if (sim.energy <= 0) {
+        sim.ghostMode = false;
+        playTone(260, 440, 0.14, "sine", 0.04);
+        gameFeedback.textContent = "Cloak energy depleted — you are visible again!";
+      }
+    } else {
+      sim.energy = Math.min(100, sim.energy + levelDef.rechargeRate * dt);
+    }
+
+    const px = p.x + p.w / 2;
+    const py = p.y + p.h / 2;
+
+    // Auto-enter open airlock when visible
+    const al = levelDef.airlock;
+    if (!sim.ghostMode && isAirlockUnlocked() && rectsOverlap(p.x, p.y, p.w, p.h, al.x, al.y, al.w, al.h)) {
+      completeLevel();
+      return;
+    }
+
+    // Lasers
+    for (const ls of sim.lasers) {
+      ls.curX = ls.x + Math.sin(sim.time * ls.speed * mul + ls.phase) * ls.range;
+      ls.active = ls.onRatio >= 1 ? true : ((sim.time * ls.speed * mul + ls.phase) % (Math.PI * 2)) / (Math.PI * 2) < ls.onRatio;
+      if (!sim.ghostMode && ls.active && rectsOverlap(p.x + 4, p.y + 2, p.w - 8, p.h - 4, ls.curX - 3, ls.y, 6, ls.h)) {
+        triggerCaught("Hit a moving security laser beam.");
+        return;
+      }
+    }
+
+    // Floating Drones
+    for (const d of sim.drones) {
+      d.x += d.dir * d.speed * mul * dt;
+      if (d.x <= d.x1) { d.x = d.x1; d.dir = 1; }
+      if (d.x >= d.x2) { d.x = d.x2; d.dir = -1; }
+      if (!sim.ghostMode) {
+        if (Math.hypot(px - d.x, py - d.y) < 26) {
+          triggerCaught("Collided with a patrol drone.");
+          return;
+        }
+        // Downward scanner beam
+        if (Math.abs(px - d.x) < 30 && py > d.y && py < d.y + d.vision) {
+          triggerCaught("Detected by a floating drone scanner.");
+          return;
+        }
+      }
+    }
+
+    // Guards
+    for (const g of sim.guards) {
+      g.x += g.dir * g.speed * mul * dt;
+      if (g.x <= g.x1) { g.x = g.x1; g.dir = 1; }
+      if (g.x >= g.x2) { g.x = g.x2; g.dir = -1; }
+      g.walkPhase += dt * 8;
+      if (!sim.ghostMode) {
+        if (rectsOverlap(p.x, p.y, p.w, p.h, g.x - 12, g.y - 46, 24, 46)) {
+          triggerCaught("Caught by a patrolling guard.");
+          return;
+        }
+        const inFront = g.dir === 1 ? px > g.x && px < g.x + g.vision : px < g.x && px > g.x - g.vision;
+        if (inFront && Math.abs(py - (g.y - 26)) < 32) {
+          triggerCaught("Spotted by a space guard.");
+          return;
+        }
+      }
+    }
+
+    // Cameras
+    for (const c of sim.cameras) {
+      c.curAngle = c.angle + Math.sin(sim.time * c.speed * mul) * c.sweep;
+      if (!sim.ghostMode) {
+        const dx = px - c.x;
+        const dy = py - c.y;
+        const dist = Math.hypot(dx, dy);
+        let diff = Math.atan2(dy, dx) - c.curAngle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        if (dist < c.range && Math.abs(diff) < 0.28) {
+          triggerCaught("Caught in a security camera beam.");
+          return;
+        }
+      }
+    }
+
+    // Moving alien plants (swaying bio-hazard vines)
+    for (const ap of sim.alienPlants) {
+      ap.tipX = ap.x + Math.sin(sim.time * ap.swaySpeed * mul + ap.phase) * ap.swayAmp;
+      ap.tipY = ap.y - ap.h + Math.abs(Math.sin(sim.time * ap.swaySpeed * mul + ap.phase)) * 16;
+      if (!sim.ghostMode && Math.hypot(px - ap.tipX, py - ap.tipY) < 26) {
+        triggerCaught("Struck by a moving alien plant — cloak to slip past!");
+        return;
+      }
+    }
+
+    updateGameHUD();
+  }
+
+  function drawBackground(t) {
+    const px = sim.player ? (sim.player.x / CW - 0.5) : 0; // gentle parallax offset (-0.5..0.5)
+    const time = sim.time;
+
+    // Deep atmospheric sky gradient
+    const grad = ctx.createLinearGradient(0, 0, 0, CH);
+    grad.addColorStop(0, t.bgTop);
+    grad.addColorStop(0.68, t.bgBottom);
+    grad.addColorStop(1, "#05070b");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, CW, CH);
+
+    // Distant nebula / atmospheric haze glow
+    const haze = ctx.createRadialGradient(CW * 0.52 - px * 30, CH * 0.34, 40, CW * 0.52 - px * 30, CH * 0.34, 520);
+    haze.addColorStop(0, t.horizon === "greenhouse" ? "rgba(16, 185, 129, 0.14)" : t.horizon === "wreck" ? "rgba(168, 85, 247, 0.15)" : t.horizon === "asteroid" ? "rgba(245, 158, 11, 0.11)" : "rgba(56, 189, 248, 0.11)");
+    haze.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = haze;
+    ctx.fillRect(0, 0, CW, CH);
+
+    // Twinkling stars (far parallax)
+    for (let i = 0; i < sim.stars.length; i++) {
+      const s = sim.stars[i];
+      const sx = (s.x - px * (10 + (i % 3) * 6) + CW) % CW;
+      const alpha = 0.25 + 0.35 * (0.5 + 0.5 * Math.sin(time * (1.2 + (i % 4) * 0.3) + i));
+      ctx.fillStyle = `rgba(226, 238, 255, ${alpha.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(sx, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.save();
+    // Mid-parallax environment layer
+    const mx = -px * 24;
+    if (t.horizon === "greenhouse") {
+      // Curved glass dome with steel rib arches
+      ctx.translate(mx, 0);
+      const domeCX = CW / 2;
+      const domeCY = 478;
+      const domeR = 470;
+
+      // Subtle glass sheen gradient inside dome
+      const glassGrad = ctx.createLinearGradient(0, 20, 0, domeCY);
+      glassGrad.addColorStop(0, "rgba(52, 211, 153, 0.08)");
+      glassGrad.addColorStop(0.5, "rgba(15, 42, 36, 0.18)");
+      glassGrad.addColorStop(1, "rgba(6, 22, 18, 0.38)");
+      ctx.fillStyle = glassGrad;
+      ctx.beginPath();
+      ctx.arc(domeCX, domeCY, domeR, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      // Structural steel ribs
+      ctx.strokeStyle = "rgba(100, 145, 132, 0.26)";
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(domeCX, domeCY, domeR, Math.PI, 0);
+      ctx.stroke();
+
+      ctx.lineWidth = 2.5;
+      for (const frac of [0.22, 0.4, 0.6, 0.78]) {
+        const ang = Math.PI + Math.PI * frac;
+        ctx.beginPath();
+        ctx.moveTo(domeCX, domeCY);
+        ctx.lineTo(domeCX + Math.cos(ang) * domeR, domeCY + Math.sin(ang) * domeR);
+        ctx.stroke();
+      }
+      // Horizontal purlin rings
+      ctx.lineWidth = 1.8;
+      for (const r of [350, 225]) {
+        ctx.beginPath();
+        ctx.arc(domeCX, domeCY, r, Math.PI * 1.06, -Math.PI * 0.06);
+        ctx.stroke();
+      }
+
+      // Far-wall industrial coolant pipes
+      ctx.strokeStyle = "rgba(71, 108, 99, 0.38)";
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(0, 412); ctx.lineTo(CW + 80, 412);
+      ctx.moveTo(0, 428); ctx.lineTo(CW + 80, 428);
+      ctx.stroke();
+      ctx.fillStyle = "rgba(110, 160, 146, 0.32)";
+      for (let x = 60; x < CW + 40; x += 140) {
+        ctx.fillRect(x, 405, 8, 30);
+      }
+
+      // Distant glowing control panels & small LEDs
+      for (const cpx of [110, 465, 815]) {
+        ctx.fillStyle = "rgba(12, 28, 26, 0.72)";
+        ctx.strokeStyle = "rgba(52, 211, 153, 0.28)";
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(cpx, 418, 48, 38);
+        ctx.strokeRect(cpx, 418, 48, 38);
+        ctx.fillStyle = "rgba(52, 211, 153, 0.5)";
+        ctx.fillRect(cpx + 6, 425, 22, 10);
+        const blink = Math.sin(time * 3 + cpx) > 0;
+        ctx.fillStyle = blink ? "rgba(52, 211, 153, 0.85)" : "rgba(245, 158, 11, 0.65)";
+        ctx.beginPath();
+        ctx.arc(cpx + 37, 430, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Alien plants (soft silhouetted fronds + bioluminescent tips)
+      const plants = [
+        { x: 90, h: 95, s: 1 },
+        { x: 240, h: 120, s: 0.9 },
+        { x: 390, h: 88, s: 0.8 },
+        { x: 585, h: 130, s: 1.05 },
+        { x: 745, h: 96, s: 0.9 },
+        { x: 900, h: 112, s: 0.95 }
+      ];
+      for (const pl of plants) {
+        const sway = Math.sin(time * 1.4 + pl.x * 0.02) * 5;
+        ctx.strokeStyle = "rgba(20, 92, 68, 0.58)";
+        ctx.lineWidth = 3.5 * pl.s;
+        ctx.lineCap = "round";
+        for (const dir of [-1, 0, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(pl.x, 478);
+          ctx.quadraticCurveTo(pl.x + dir * 24 + sway * 0.6, 478 - pl.h * 0.55, pl.x + dir * 40 + sway, 478 - pl.h * (dir === 0 ? 1 : 0.78));
+          ctx.stroke();
+          // Bioluminescent bud
+          ctx.fillStyle = dir === 0 ? "rgba(52, 211, 153, 0.52)" : "rgba(124, 232, 255, 0.36)";
+          ctx.beginPath();
+          ctx.arc(pl.x + dir * 40 + sway, 478 - pl.h * (dir === 0 ? 1 : 0.78), 3.6 * pl.s, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    } else if (t.horizon === "moon") {
+      ctx.translate(mx * 0.6, 0);
+      // Distant ringed planet
+      ctx.fillStyle = "rgba(148, 178, 218, 0.14)";
+      ctx.beginPath();
+      ctx.arc(760, 118, 56, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(186, 214, 250, 0.18)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(760, 118, 92, 16, -0.22, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Cratered lunar hills
+      ctx.fillStyle = "rgba(30, 41, 59, 0.52)";
+      ctx.beginPath();
+      ctx.moveTo(-40, 478);
+      ctx.quadraticCurveTo(180, 350, 420, 430);
+      ctx.quadraticCurveTo(680, 330, 1020, 478);
+      ctx.closePath();
+      ctx.fill();
+
+      // Distant base antenna tower
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.25)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(155, 388); ctx.lineTo(155, 290);
+      ctx.moveTo(142, 315); ctx.lineTo(168, 315);
+      ctx.stroke();
+      ctx.fillStyle = Math.sin(time * 3) > 0 ? "rgba(248, 113, 113, 0.8)" : "rgba(248, 113, 113, 0.2)";
+      ctx.beginPath();
+      ctx.arc(155, 288, 3, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (t.horizon === "ship") {
+      ctx.translate(mx * 0.5, 0);
+      // Bulkhead ribs & recessed windows showing stars
+      for (let x = 40; x < CW + 80; x += 180) {
+        ctx.fillStyle = "rgba(15, 25, 42, 0.65)";
+        ctx.fillRect(x, 0, 22, 478);
+        ctx.fillStyle = "rgba(96, 165, 250, 0.08)";
+        ctx.strokeStyle = "rgba(96, 165, 250, 0.22)";
+        ctx.lineWidth = 2;
+        ctx.fillRect(x + 48, 66, 102, 58);
+        ctx.strokeRect(x + 48, 66, 102, 58);
+      }
+      ctx.strokeStyle = "rgba(96, 165, 250, 0.14)";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(0, 415); ctx.lineTo(CW + 80, 415);
+      ctx.stroke();
+    } else if (t.horizon === "asteroid") {
+      ctx.translate(mx * 0.6, 0);
+      // Jagged rock silhouettes & glowing amber ore veins
+      ctx.fillStyle = "rgba(42, 26, 16, 0.58)";
+      ctx.beginPath();
+      ctx.moveTo(-40, 478);
+      ctx.lineTo(90, 250);
+      ctx.lineTo(230, 320);
+      ctx.lineTo(390, 210);
+      ctx.lineTo(600, 330);
+      ctx.lineTo(810, 230);
+      ctx.lineTo(1040, 478);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "rgba(245, 158, 11, 0.24)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(110, 360); ctx.lineTo(145, 315); ctx.lineTo(175, 330);
+      ctx.moveTo(640, 380); ctx.lineTo(685, 320); ctx.lineTo(720, 345);
+      ctx.stroke();
+    } else if (t.horizon === "wreck") {
+      ctx.translate(mx * 0.5, 0);
+      // Tilted derelict hull beams & purple rift
+      const rift = ctx.createRadialGradient(480, 170, 10, 480, 170, 140);
+      rift.addColorStop(0, "rgba(192, 132, 252, 0.22)");
+      rift.addColorStop(1, "rgba(192, 132, 252, 0)");
+      ctx.fillStyle = rift;
+      ctx.beginPath();
+      ctx.arc(480, 170, 140, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(168, 85, 247, 0.22)";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(80, 20); ctx.lineTo(290, 478);
+      ctx.moveTo(860, 40); ctx.lineTo(660, 478);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Gentle drifting atmospheric dust / bio-spores
+    ctx.save();
+    for (let i = 0; i < 16; i++) {
+      const dx = ((i * 73 + time * (8 + (i % 5) * 3)) % (CW + 40)) - 20;
+      const dy = ((i * 59 + Math.sin(time * 0.8 + i) * 18) % 440) + 20;
+      ctx.fillStyle = t.horizon === "greenhouse"
+        ? "rgba(110, 231, 183, 0.28)"
+        : "rgba(226, 232, 240, 0.16)";
+      ctx.beginPath();
+      ctx.arc(dx, dy, 1.3 + (i % 2) * 0.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Subtle sector stencil
+    ctx.save();
+    ctx.font = "600 11px 'JetBrains Mono', monospace";
+    ctx.fillStyle = t.platTop;
+    ctx.globalAlpha = 0.42;
+    ctx.textAlign = "right";
+    ctx.fillText(t.label, CW - 20, 26);
+    ctx.restore();
+  }
+
+  function drawAstronaut(p, isGhost) {
+    ctx.save();
+    const cx = p.x + p.w / 2;
+    const baseY = p.y + p.h;
+    const crouch = p.crouching;
+    const f = p.facing;
+    const moving = Math.abs(p.vx) > 8 && p.onGround && !p.climbing;
+    const runBoost = p.running ? 1.45 : 1;
+    const phase = p.walkPhase;
+    const legSwing = moving ? Math.sin(phase) * (p.running ? 10 : 6.5) : 0;
+    const armSwing = moving ? -Math.sin(phase) * (p.running ? 8 : 5) : 0;
+    const bob = moving ? Math.abs(Math.cos(phase)) * (p.running ? 2.4 : 1.3) : Math.sin(sim.time * 2.2) * 0.7;
+    const lean = moving ? f * (p.running ? 0.14 : 0.05) : 0;
+
+    // Soft ground contact shadow when near/on a platform
+    if (p.onGround) {
+      ctx.save();
+      ctx.fillStyle = isGhost ? "rgba(56, 189, 248, 0.18)" : "rgba(0, 0, 0, 0.42)";
+      ctx.beginPath();
+      ctx.ellipse(cx, baseY + 1, crouch ? 15 : 13, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    if (isGhost) {
+      // Semi-transparent blue holographic glow (still easy to read)
+      ctx.globalAlpha = 0.52 + Math.sin(sim.time * 6) * 0.06;
+      ctx.shadowColor = "#38bdf8";
+      ctx.shadowBlur = 18;
+    }
+
+    const suitLight = isGhost ? "#93c5fd" : "#f8fafc";
+    const suitMid = isGhost ? "#60a5fa" : "#cbd5e1";
+    const suitDark = isGhost ? "#2563eb" : "#64748b";
+    const accent = isGhost ? "#e0f2fe" : "#38bdf8";
+
+    ctx.translate(cx, baseY - bob);
+    ctx.rotate(lean);
+
+    const torsoTop = crouch ? -23 : -34;
+    const torsoH = crouch ? 13 : 17;
+    const hipY = torsoTop + torsoH;
+    const headY = torsoTop - 7;
+
+    // Back leg
+    ctx.strokeStyle = suitMid;
+    ctx.lineWidth = 5.5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-f * 1, hipY);
+    ctx.lineTo(-f * 2 - legSwing * 0.65, hipY + (crouch ? 5 : 9));
+    ctx.lineTo(-f * 1 - legSwing, -3);
+    ctx.stroke();
+    // Back boot
+    ctx.fillStyle = suitDark;
+    ctx.beginPath();
+    ctx.roundRect(-f * 1 - legSwing - (f === 1 ? 3 : 6), -5, 9, 5, 2);
+    ctx.fill();
+
+    // Life-support backpack (PLSS)
+    ctx.fillStyle = suitMid;
+    ctx.strokeStyle = suitDark;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(f === 1 ? -13 : 4, torsoTop + 1, 9, crouch ? 11 : 15, 2.5);
+    ctx.fill();
+    ctx.stroke();
+    // Tiny backpack status LED
+    ctx.fillStyle = isGhost ? "#7dd3fc" : (Math.sin(sim.time * 4) > 0 ? "#34d399" : "#0ea5e9");
+    ctx.fillRect(f === 1 ? -11 : 8, torsoTop + 4, 2.5, 2.5);
+
+    // Front leg
+    ctx.strokeStyle = suitLight;
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(f * 1, hipY);
+    ctx.lineTo(f * 2 + legSwing * 0.7, hipY + (crouch ? 5 : 9));
+    ctx.lineTo(f * 1 + legSwing, -3);
+    ctx.stroke();
+    // Knee pad
+    ctx.fillStyle = suitDark;
+    ctx.beginPath();
+    ctx.arc(f * 2 + legSwing * 0.65, hipY + (crouch ? 5 : 9), 2.3, 0, Math.PI * 2);
+    ctx.fill();
+    // Front boot
+    ctx.fillStyle = suitDark;
+    ctx.beginPath();
+    ctx.roundRect(f * 1 + legSwing - (f === 1 ? 3 : 6), -5, 9.5, 5, 2);
+    ctx.fill();
+
+    // Torso (articulated spacesuit chest)
+    ctx.fillStyle = suitLight;
+    ctx.strokeStyle = suitMid;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(-7.5, torsoTop, 15, torsoH, 4.5);
+    ctx.fill();
+    ctx.stroke();
+    // Chest harness & stripe
+    ctx.fillStyle = suitDark;
+    ctx.fillRect(-5, torsoTop + 3, 10, 2.2);
+    ctx.fillStyle = accent;
+    ctx.fillRect(f === 1 ? 1.5 : -4.5, torsoTop + 7, 3, 4);
+
+    // Front arm (reaches forward slightly when climbing or running)
+    const reachY = p.climbing ? torsoTop - 4 + Math.sin(sim.time * 9) * 3 : torsoTop + 12;
+    ctx.strokeStyle = suitLight;
+    ctx.lineWidth = 4.6;
+    ctx.beginPath();
+    ctx.moveTo(f * 1, torsoTop + 4);
+    ctx.lineTo(f * 4 + armSwing * 0.5, torsoTop + 9);
+    ctx.lineTo(f * 6 + armSwing * runBoost * 0.55, reachY);
+    ctx.stroke();
+    // Glove
+    ctx.fillStyle = suitDark;
+    ctx.beginPath();
+    ctx.arc(f * 6 + armSwing * runBoost * 0.55, reachY, 2.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Neck ring
+    ctx.fillStyle = suitDark;
+    ctx.fillRect(-5.5, torsoTop - 2, 11, 3);
+
+    // Helmet
+    ctx.fillStyle = suitLight;
+    ctx.strokeStyle = suitMid;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(0, headY, 9.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Reflective helmet visor
+    const vx = f === 1 ? -1 : -8.5;
+    const visorGrad = ctx.createLinearGradient(vx, headY - 4, vx + 9, headY + 4);
+    visorGrad.addColorStop(0, isGhost ? "#bae6fd" : "#0ea5e9");
+    visorGrad.addColorStop(0.55, isGhost ? "#38bdf8" : "#0c4a6e");
+    visorGrad.addColorStop(1, "#082f49");
+    ctx.fillStyle = visorGrad;
+    ctx.beginPath();
+    ctx.roundRect(vx, headY - 4.2, 9.5, 7.6, 3.2);
+    ctx.fill();
+    // Crisp specular visor highlight
+    ctx.fillStyle = "rgba(255, 255, 255, 0.65)";
+    ctx.beginPath();
+    ctx.ellipse(vx + (f === 1 ? 6 : 3.2), headY - 1.8, 2.2, 1.1, -0.35, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle Ghost Mode scanline ring
+    if (isGhost) {
+      ctx.strokeStyle = "rgba(125, 211, 252, 0.55)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(0, -p.h / 2, Math.max(20, p.h / 2 + 5), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  function render() {
+    if (!levelDef || !sim) return;
+    const t = levelDef.theme;
+    drawBackground(t);
+
+    // Ladders (dual steel rails + rungs + mounting brackets)
+    for (const lad of levelDef.ladders) {
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(lad.x - 3, lad.y, 4, lad.h);
+      ctx.fillRect(lad.x + 23, lad.y, 4, lad.h);
+      ctx.fillStyle = "#64748b";
+      ctx.fillRect(lad.x - 2, lad.y, 2, lad.h);
+      ctx.fillRect(lad.x + 24, lad.y, 2, lad.h);
+      for (let ry = lad.y + 12; ry < lad.y + lad.h; ry += 18) {
+        ctx.fillStyle = "#475569";
+        ctx.fillRect(lad.x, ry, 24, 3);
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillRect(lad.x, ry, 24, 1);
+      }
+    }
+
+    // Solid metal walkway platforms with texture, edge lighting, and rivets
+    for (const plat of levelDef.platforms) {
+      // Soft underside drop shadow
+      if (plat.y < 470) {
+        ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+        ctx.fillRect(plat.x + 4, plat.y + plat.h, plat.w - 8, 8);
+      }
+      // Body metallic gradient
+      const pGrad = ctx.createLinearGradient(0, plat.y, 0, plat.y + plat.h);
+      pGrad.addColorStop(0, t.plat);
+      pGrad.addColorStop(1, "#0b0f17");
+      ctx.fillStyle = pGrad;
+      ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
+
+      // Panel seams & diagonal grating texture
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.06)";
+      ctx.lineWidth = 1;
+      for (let px = plat.x + 32; px < plat.x + plat.w; px += 48) {
+        ctx.beginPath();
+        ctx.moveTo(px, plat.y + 3);
+        ctx.lineTo(px, plat.y + plat.h);
+        ctx.stroke();
+      }
+      // Rivets along top deck rim
+      ctx.fillStyle = "rgba(255, 255, 255, 0.18)";
+      for (let rx = plat.x + 12; rx < plat.x + plat.w - 8; rx += 32) {
+        ctx.fillRect(rx, plat.y + 7, 2, 2);
+      }
+      // Crisp top walkway edge light
+      ctx.fillStyle = t.platTop;
+      ctx.fillRect(plat.x, plat.y, plat.w, 3);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.25)";
+      ctx.fillRect(plat.x, plat.y, plat.w, 1);
+    }
+
+    // Moving metal platforms
+    for (const mp of sim.movingPlatforms) {
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(mp.x, mp.y, mp.w, mp.h);
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(mp.x, mp.y, mp.w, 3);
+      ctx.fillStyle = "rgba(56, 189, 248, 0.55)";
+      ctx.fillRect(mp.x + 12, mp.y + mp.h, 18, 4);
+      ctx.fillRect(mp.x + mp.w - 30, mp.y + mp.h, 18, 4);
+    }
+
+    // Timed airlock gates
+    for (const tg of sim.timedGates) {
+      ctx.save();
+      if (!tg.isOpen) {
+        ctx.fillStyle = "#1e293b";
+        ctx.strokeStyle = "#f59e0b";
+        ctx.lineWidth = 2;
+        ctx.fillRect(tg.x, tg.y, tg.w, tg.h);
+        ctx.strokeRect(tg.x, tg.y, tg.w, tg.h);
+        // Hazard chevrons
+        ctx.fillStyle = "rgba(245, 158, 11, 0.65)";
+        for (let gy = tg.y + 8; gy < tg.y + tg.h - 6; gy += 16) {
+          ctx.fillRect(tg.x + 3, gy, tg.w - 6, 5);
+        }
+      } else {
+        ctx.strokeStyle = "rgba(52, 211, 153, 0.45)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 6]);
+        ctx.strokeRect(tg.x + 2, tg.y, tg.w - 4, tg.h);
+        ctx.setLineDash([]);
+      }
+      ctx.restore();
+    }
+
+    // Moving alien plants (bioluminescent hazard vines)
+    for (const ap of sim.alienPlants) {
+      ctx.save();
+      const midX = (ap.x + ap.tipX) / 2;
+      const midY = (ap.y + ap.tipY) / 2;
+      ctx.strokeStyle = "#10b981";
+      ctx.lineWidth = 6;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(ap.x, ap.y);
+      ctx.quadraticCurveTo(midX, midY + 12, ap.tipX, ap.tipY);
+      ctx.stroke();
+
+      ctx.fillStyle = "#a855f7";
+      ctx.shadowColor = "#c084fc";
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.arc(ap.tipX, ap.tipY, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#34d399";
+      ctx.beginPath();
+      ctx.arc(ap.tipX, ap.tipY, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Detailed Airlock Door
+    const al = levelDef.airlock;
+    const open = isAirlockUnlocked();
+    ctx.save();
+    // Outer heavy frame
+    ctx.fillStyle = "#18212e";
+    ctx.strokeStyle = open ? "#34d399" : "#64748b";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(al.x - 4, al.y - 6, al.w + 8, al.h + 6, 7);
+    ctx.fill();
+    ctx.stroke();
+    // Inner sliding bulkhead panels
+    ctx.fillStyle = open ? "#0b2e22" : "#0f172a";
+    ctx.fillRect(al.x + 2, al.y + 2, al.w - 4, al.h - 4);
+    if (!open) {
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(al.x + al.w / 2, al.y + 4);
+      ctx.lineTo(al.x + al.w / 2, al.y + al.h - 4);
+      ctx.stroke();
+      // Hazard stripe bottom
+      ctx.fillStyle = "rgba(245, 158, 11, 0.55)";
+      ctx.fillRect(al.x + 4, al.y + al.h - 9, al.w - 8, 4);
+    } else {
+      const glow = ctx.createRadialGradient(al.x + al.w / 2, al.y + al.h / 2, 4, al.x + al.w / 2, al.y + al.h / 2, 34);
+      glow.addColorStop(0, "rgba(52, 211, 153, 0.45)");
+      glow.addColorStop(1, "rgba(52, 211, 153, 0)");
+      ctx.fillStyle = glow;
+      ctx.fillRect(al.x + 2, al.y + 2, al.w - 4, al.h - 4);
+    }
+    // Status header light
+    ctx.fillStyle = open ? "#34d399" : "#f59e0b";
+    ctx.shadowColor = open ? "#34d399" : "#f59e0b";
+    ctx.shadowBlur = 8;
+    ctx.fillRect(al.x + 8, al.y - 3, al.w - 16, 3.5);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = open ? "#34d399" : "#cbd5e1";
+    ctx.font = "600 9.5px 'JetBrains Mono', monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(open ? "OPEN" : "LOCK", al.x + al.w / 2, al.y + al.h / 2 + 3);
+    ctx.restore();
+
+    // Detailed Switches
+    for (const sw of sim.switches) {
+      ctx.save();
+      ctx.fillStyle = "#1e293b";
+      ctx.strokeStyle = sw.active ? "#34d399" : "#f59e0b";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(sw.x - 11, sw.y - 14, 22, 28, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = sw.active ? "#34d399" : "#f59e0b";
+      ctx.shadowColor = sw.active ? "#34d399" : "#f59e0b";
+      ctx.shadowBlur = 8;
+      ctx.fillRect(sw.x - 5, sw.active ? sw.y - 9 : sw.y + 2, 10, 6);
+      ctx.shadowBlur = 0;
+      if (!sw.active && Math.hypot(sim.player.x + 12 - sw.x, sim.player.y + 24 - sw.y) < 52) {
+        ctx.font = "600 10px 'JetBrains Mono', monospace";
+        ctx.textAlign = "center";
+        ctx.fillStyle = sim.ghostMode ? "#f87171" : "#fff";
+        ctx.fillText(sim.ghostMode ? "UNCLOAK" : "[E] USE", sw.x, sw.y - 20);
+      }
+      ctx.restore();
+    }
+
+    // Collectible Sci-Fi Energy Canisters / Relics
+    for (const it of sim.items) {
+      if (it.collected) continue;
+      const bob = Math.sin(sim.time * 3.2) * 4;
+      ctx.save();
+      ctx.translate(it.x, it.y + bob);
+      ctx.strokeStyle = "rgba(124, 232, 255, 0.5)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 12 + Math.sin(sim.time * 4) * 2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = "#0ea5e9";
+      ctx.strokeStyle = "#e0f2fe";
+      ctx.lineWidth = 1.6;
+      ctx.shadowColor = "#7ce8ff";
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.roundRect(-6, -8, 12, 16, 3);
+      ctx.fill();
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#e0f2fe";
+      ctx.fillRect(-3, -4, 6, 4);
+      ctx.restore();
+    }
+
+    // Detailed Security Cameras with soft scanning beam + warning light
+    for (const c of sim.cameras) {
+      ctx.save();
+      const bGrad = ctx.createRadialGradient(c.x, c.y, 4, c.x, c.y, c.range);
+      bGrad.addColorStop(0, "rgba(248, 113, 113, 0.34)");
+      bGrad.addColorStop(0.7, "rgba(248, 113, 113, 0.14)");
+      bGrad.addColorStop(1, "rgba(248, 113, 113, 0)");
+      ctx.beginPath();
+      ctx.moveTo(c.x, c.y);
+      ctx.arc(c.x, c.y, c.range, c.curAngle - 0.28, c.curAngle + 0.28);
+      ctx.closePath();
+      ctx.fillStyle = bGrad;
+      ctx.fill();
+
+      // Bracket + angled camera housing
+      ctx.translate(c.x, c.y);
+      ctx.rotate(c.curAngle);
+      ctx.fillStyle = "#334155";
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(-8, -6, 18, 12, 2.5);
+      ctx.fill();
+      ctx.stroke();
+      // Glowing lens & warning LED
+      ctx.fillStyle = Math.sin(sim.time * 5) > 0 ? "#ef4444" : "#991b1b";
+      ctx.beginPath();
+      ctx.arc(8, 0, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Detailed Laser Emitters + multi-layered beam
+    for (const ls of sim.lasers) {
+      if (ls.active) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(239, 68, 68, 0.45)";
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.moveTo(ls.curX, ls.y);
+        ctx.lineTo(ls.curX, ls.y + ls.h);
+        ctx.stroke();
+        ctx.strokeStyle = "#ef4444";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(ls.curX, ls.y);
+        ctx.lineTo(ls.curX, ls.y + ls.h);
+        ctx.stroke();
+        ctx.strokeStyle = "#fee2e2";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(ls.curX, ls.y);
+        ctx.lineTo(ls.curX, ls.y + ls.h);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        ctx.strokeStyle = "rgba(239, 68, 68, 0.2)";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 6]);
+        ctx.beginPath();
+        ctx.moveTo(ls.curX, ls.y);
+        ctx.lineTo(ls.curX, ls.y + ls.h);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      // Bolted emitter housings
+      for (const ey of [ls.y - 6, ls.y + ls.h - 4]) {
+        ctx.fillStyle = "#1e293b";
+        ctx.strokeStyle = "#64748b";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(ls.curX - 10, ey, 20, 10, 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = ls.active ? "#ef4444" : "#475569";
+        ctx.fillRect(ls.curX - 4, ey + 3, 8, 3);
+      }
+    }
+
+    // Armored Guards
+    for (const g of sim.guards) {
+      ctx.save();
+      const vGrad = ctx.createLinearGradient(g.x, g.y - 30, g.x + g.dir * g.vision, g.y - 30);
+      vGrad.addColorStop(0, "rgba(251, 191, 36, 0.26)");
+      vGrad.addColorStop(1, "rgba(251, 191, 36, 0)");
+      ctx.fillStyle = vGrad;
+      ctx.beginPath();
+      ctx.moveTo(g.x, g.y - 36);
+      ctx.lineTo(g.x + g.dir * g.vision, g.y - 54);
+      ctx.lineTo(g.x + g.dir * g.vision, g.y - 6);
+      ctx.closePath();
+      ctx.fill();
+
+      const swing = Math.sin(g.walkPhase) * 5;
+      ctx.fillStyle = "rgba(0,0,0,0.4)";
+      ctx.beginPath();
+      ctx.ellipse(g.x, g.y + 1, 12, 3.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Legs
+      ctx.strokeStyle = "#334155";
+      ctx.lineWidth = 5.5;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(g.x - 2, g.y - 17); ctx.lineTo(g.x - 2 + swing, g.y - 3);
+      ctx.moveTo(g.x + 2, g.y - 17); ctx.lineTo(g.x + 2 - swing, g.y - 3);
+      ctx.stroke();
+      // Armor torso
+      ctx.fillStyle = "#b45309";
+      ctx.strokeStyle = "#fde68a";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(g.x - 8.5, g.y - 33, 17, 17, 4);
+      ctx.fill();
+      ctx.stroke();
+      // Helmet + red visor
+      ctx.fillStyle = "#475569";
+      ctx.beginPath();
+      ctx.arc(g.x, g.y - 40, 8.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#f59e0b";
+      ctx.fillRect(g.dir === 1 ? g.x : g.x - 7, g.y - 43, 7, 4.5);
+      ctx.restore();
+    }
+
+    // Sci-Fi Floating Drones
+    for (const d of sim.drones) {
+      const hover = Math.sin(sim.time * 4 + d.x * 0.03) * 4;
+      const dy = d.y + hover;
+      ctx.save();
+      // Soft scanning cone
+      const dGrad = ctx.createLinearGradient(d.x, dy + 8, d.x, dy + d.vision);
+      dGrad.addColorStop(0, "rgba(248, 113, 113, 0.34)");
+      dGrad.addColorStop(1, "rgba(248, 113, 113, 0)");
+      ctx.fillStyle = dGrad;
+      ctx.beginPath();
+      ctx.moveTo(d.x, dy + 8);
+      ctx.lineTo(d.x - 32, dy + d.vision);
+      ctx.lineTo(d.x + 32, dy + d.vision);
+      ctx.closePath();
+      ctx.fill();
+
+      // Hover thruster jets
+      ctx.fillStyle = "rgba(56, 189, 248, 0.65)";
+      const flame = 5 + Math.sin(sim.time * 24) * 2;
+      ctx.beginPath();
+      ctx.moveTo(d.x - 13, dy + 8); ctx.lineTo(d.x - 10, dy + 8 + flame); ctx.lineTo(d.x - 7, dy + 8);
+      ctx.moveTo(d.x + 7, dy + 8); ctx.lineTo(d.x + 10, dy + 8 + flame); ctx.lineTo(d.x + 13, dy + 8);
+      ctx.fill();
+
+      // Armored drone chassis
+      ctx.fillStyle = "#1e293b";
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(d.x, dy, 22, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Top fin
+      ctx.fillStyle = "#475569";
+      ctx.fillRect(d.x - 6, dy - 13, 12, 4);
+      // Sensor eye
+      ctx.fillStyle = "#ef4444";
+      ctx.shadowColor = "#ef4444";
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(d.x + d.dir * 10, dy, 3.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Player Astronaut
+    drawAstronaut(sim.player, sim.ghostMode);
+  }
+
+  function loop(ts) {
+    if (!inGame) return;
+    if (!lastTs) lastTs = ts;
+    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+    update(dt);
+    render();
+    rafId = requestAnimationFrame(loop);
+  }
+
+  // Events
   playBtn.addEventListener("click", () => {
-    playClickBlip(640);
-    startLevel1SafeRoom();
+    const next = LEVELS.find((l) => !state.completedLevels.includes(l.id)) || LEVELS[0];
+    startLevel(next.id);
   });
-
-  backToDashBtn.addEventListener("click", exitSafeRoom);
-  returnDashBtn.addEventListener("click", exitSafeRoom);
-  replayLevelBtn.addEventListener("click", startLevel1SafeRoom);
-  toggleCloakBtn.addEventListener("click", toggleGhostMode);
-  interactBtn.addEventListener("click", tryInteract);
-
   howToPlayBtn.addEventListener("click", openHowToPlay);
   settingsBtn.addEventListener("click", openSettings);
   allGamesBtn.addEventListener("click", openAllGames);
+  completeRestartBtn.addEventListener("click", openCompleteRestartConfirm);
 
-  soundToggleBtn.addEventListener("click", () => {
+  function toggleSound() {
     state.soundOn = !state.soundOn;
     saveState();
     updateSoundUI();
-    if (state.soundOn) playClickBlip(620);
-  });
+    if (state.soundOn) playTone(560, 680, 0.08);
+  }
+  soundToggleBtn.addEventListener("click", toggleSound);
+  gameSoundBtn.addEventListener("click", toggleSound);
 
   skipIntroBtn.addEventListener("click", enterDashboard);
   replayIntroBtn.addEventListener("click", () => {
-    if (state.soundOn) getAudioContext();
+    if (state.soundOn) getAudio();
     runIntroSequence();
   });
+
+  backToDashBtn.addEventListener("click", exitGame);
+  caughtDashBtn.addEventListener("click", exitGame);
+  completeDashBtn.addEventListener("click", exitGame);
+  restartLevelBtn.addEventListener("click", () => startLevel(levelDef.id));
+  caughtRetryBtn.addEventListener("click", () => startLevel(levelDef.id));
+  nextLevelBtn.addEventListener("click", () => {
+    const nextIdx = LEVELS.findIndex((l) => l.id === levelDef.id) + 1;
+    if (nextIdx < LEVELS.length) startLevel(LEVELS[nextIdx].id);
+    else exitGame();
+  });
+  toggleCloakBtn.addEventListener("click", toggleGhost);
+  interactBtn.addEventListener("click", tryInteract);
 
   modalClose.addEventListener("click", closeModal);
   modalBackdrop.addEventListener("click", (e) => {
     if (e.target === modalBackdrop) closeModal();
   });
 
-  document.addEventListener("keydown", (event) => {
-    const key = event.key.toLowerCase();
-
+  document.addEventListener("keydown", (e) => {
+    const k = e.key.toLowerCase();
     if (inGame) {
-      if (event.key === "Escape") {
-        exitSafeRoom();
-        return;
+      if (e.key === "Escape") { exitGame(); return; }
+      if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(k)) e.preventDefault();
+      if (!e.repeat && (k === "g" || k === "f")) { toggleGhost(); return; }
+      if (!e.repeat && k === "e") { tryInteract(); return; }
+      if (!e.repeat && k === "r") { startLevel(levelDef.id); return; }
+      if (!e.repeat && (e.key === " " || k === "w" || e.key === "ArrowUp") && sim && sim.player.onGround && !sim.player.climbing) {
+        sim.player.vy = -560;
+        sim.player.onGround = false;
+        playTone(260, 420, 0.1, "sine", 0.04);
       }
-      if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
-        event.preventDefault();
-      }
-      if (!event.repeat && (event.key === " " || event.key === "Shift")) {
-        toggleGhostMode();
-        return;
-      }
-      if (!event.repeat && key === "e") {
-        tryInteract();
-        return;
-      }
-      keysPressed.add(key);
+      keys.add(k);
       return;
     }
-
-    if (event.key === "Escape") {
-      if (!modalBackdrop.hidden) {
-        closeModal();
-      } else if (inIntro) {
-        enterDashboard();
-      }
-      return;
-    }
-    if (inIntro && (event.key === "Enter" || event.key === " ")) {
-      event.preventDefault();
+    if (e.key === "Escape") {
+      if (!modalBackdrop.hidden) closeModal();
+      else if (inIntro) enterDashboard();
+    } else if (inIntro && (e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
       enterDashboard();
     }
   });
 
-  document.addEventListener("keyup", (event) => {
-    keysPressed.delete(event.key.toLowerCase());
-  });
+  document.addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
 
-  document.addEventListener(
-    "pointerdown",
-    () => {
-      if (state.soundOn && audioCtx && audioCtx.state === "suspended") {
-        audioCtx.resume().catch(() => {});
-      }
-    },
-    { once: true }
-  );
+  document.addEventListener("pointerdown", () => {
+    if (state.soundOn && audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+  }, { once: true });
 
-  // Initialize
   renderDashboard();
   runIntroSequence();
 })();

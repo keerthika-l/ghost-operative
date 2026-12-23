@@ -7,16 +7,17 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body class="phase-intro">
-  <!-- Phase 1: Black Intro Sequence -->
-  <section id="introScreen" class="intro-screen" aria-label="Intro screen">
+  <!-- Phase 1: Title Card -->
+  <section id="introScreen" class="intro-screen" aria-label="Title card">
     <div class="intro-title-wrap">
       <h1 id="introTitle" class="intro-title">GHOST OPERATIVE</h1>
       <div id="introLine" class="intro-line" aria-hidden="true"></div>
+      <p id="introSub" class="intro-sub">SPACE STEALTH PROTOCOL</p>
     </div>
     <button id="skipIntro" class="skip-intro" type="button">SKIP</button>
   </section>
 
-  <!-- Phase 2: Game Dashboard -->
+  <!-- Phase 2: Dashboard -->
   <main id="dashboard" class="dashboard" aria-label="Ghost Operative Dashboard" aria-hidden="true">
     <header class="dash-header">
       <div class="brand-group">
@@ -26,32 +27,32 @@
       </div>
 
       <div class="header-meta">
-        <button id="replayIntro" class="ghost-btn" type="button">REPLAY INTRO</button>
+        <button id="replayIntro" class="ghost-btn" type="button">TITLE CARD</button>
+        <button id="completeRestartBtn" class="ghost-btn ghost-btn--danger" type="button">COMPLETE RESTART</button>
       </div>
     </header>
 
     <div class="dash-content">
-      <!-- Hero: Player Progress + Primary Buttons -->
+      <!-- Progress Tracker + Action Buttons -->
       <section class="hero-card" aria-label="Player progress and actions">
         <div class="progress-block">
           <div class="progress-top">
             <div>
-              <span class="section-label">PLAYER PROGRESS</span>
+              <span class="section-label">PROGRESS TRACKER</span>
               <h2 class="progress-headline">
-                <span id="completedCount">2</span> / <span id="totalCount">6</span>
+                <span id="completedCount">0</span> / <span id="totalCount">7</span>
                 <span class="progress-sub">Levels Completed</span>
               </h2>
             </div>
-            <div class="progress-percent" id="progressPercent">33%</div>
+            <div class="progress-percent" id="progressPercent">0%</div>
           </div>
 
-          <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="33" id="progressTrack">
-            <div class="progress-fill" id="progressFill" style="width: 33%"></div>
+          <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progressTrack">
+            <div class="progress-fill" id="progressFill" style="width: 0%"></div>
           </div>
-          <p class="progress-hint" id="progressHint">Next mission: Level 03 — Relay Breach</p>
+          <p class="progress-hint" id="progressHint">Next mission: Level 01 — Training Station</p>
         </div>
 
-        <!-- Required Dashboard Action Buttons -->
         <nav class="action-grid" aria-label="Main menu">
           <button id="playBtn" class="action-btn action-btn--primary" type="button">
             <span class="action-icon" aria-hidden="true">▶</span>
@@ -80,11 +81,11 @@
         </nav>
       </section>
 
-      <!-- Levels Grid (Completed levels show a green tick) -->
-      <section class="levels-section" aria-label="Levels">
+      <!-- 7 Unique Space Levels -->
+      <section class="levels-section" aria-label="Missions">
         <div class="section-header">
-          <h3 class="section-label">MISSIONS</h3>
-          <span class="section-note">Completed levels marked with a green tick</span>
+          <h3 class="section-label">7 SPACE MISSIONS</h3>
+          <span class="section-note">Completed levels show a green tick on a white circle</span>
         </div>
 
         <div id="levelsGrid" class="levels-grid"></div>
@@ -92,86 +93,84 @@
     </div>
   </main>
 
-  <!-- Phase 3: Level 1 Safe Room Gameplay -->
-  <section id="gameView" class="game-view" aria-label="Level 1 Safe Room" hidden>
+  <!-- Phase 3: 2D Space Stealth Game View -->
+  <section id="gameView" class="game-view" aria-label="Game arena" hidden>
     <header class="game-hud">
       <div class="game-hud-left">
         <button id="backToDashBtn" class="ghost-btn" type="button">← DASHBOARD</button>
         <div class="game-title-group">
-          <span class="game-level-tag">LEVEL 01 · SAFE ROOM</span>
-          <h2 class="game-level-name">Silent Entry</h2>
+          <span id="hudLevelMeta" class="game-level-tag">LEVEL 01 · EASY</span>
+          <h2 id="hudLevelName" class="game-level-name">Training Station</h2>
         </div>
       </div>
 
+      <div class="game-hud-mid" aria-label="Objectives">
+        <span class="obj-chip" id="objSwitches">Switches: 0/0</span>
+        <span class="obj-chip" id="objItems">Items: 0/0</span>
+        <span class="obj-chip obj-chip--exit" id="objExit">Exit: LOCKED</span>
+      </div>
+
       <div class="game-hud-right">
-        <div id="cloakStatePill" class="cloak-pill is-visible">
+        <div id="cloakStatePill" class="cloak-pill">
           <span class="cloak-dot" aria-hidden="true"></span>
           <span id="cloakStateText">VISIBLE</span>
         </div>
 
         <div class="energy-meter" aria-label="Ghost cloak energy">
-          <span class="energy-label">ENERGY</span>
+          <span class="energy-label">CLOAK</span>
           <div class="energy-track">
             <div id="energyFill" class="energy-fill" style="width: 100%"></div>
           </div>
           <span id="energyValue" class="energy-value">100%</span>
         </div>
+
+        <button id="gameSoundBtn" class="ghost-btn" type="button" title="Toggle sound">🔊</button>
+        <button id="restartLevelBtn" class="ghost-btn" type="button">RETRY</button>
       </div>
     </header>
 
     <div class="game-stage-wrap">
       <div class="game-stage">
-        <canvas id="gameCanvas" width="840" height="460" aria-label="Safe room canvas"></canvas>
+        <canvas id="gameCanvas" width="960" height="540" aria-label="Ghost Operative level canvas"></canvas>
 
-        <!-- Practice checklist overlay -->
-        <aside class="practice-card" aria-live="polite">
-          <span class="section-label">SAFE ROOM PRACTICE</span>
-          <ul class="practice-list">
-            <li id="taskCloakOn" class="practice-item">
-              <span class="practice-check" aria-hidden="true"></span>
-              <span>Turn Ghost Mode <strong>ON</strong></span>
-            </li>
-            <li id="taskCloakOff" class="practice-item">
-              <span class="practice-check" aria-hidden="true"></span>
-              <span>Turn Ghost Mode <strong>OFF</strong></span>
-            </li>
-            <li id="taskUseDoor" class="practice-item">
-              <span class="practice-check" aria-hidden="true"></span>
-              <span>Use Exit Terminal while <strong>visible</strong></span>
-            </li>
-          </ul>
-          <p id="gameFeedback" class="game-feedback">Safe room active. No guards here — practice freely.</p>
-        </aside>
+        <!-- Caught Overlay -->
+        <div id="caughtBanner" class="status-banner status-banner--danger" hidden>
+          <span class="banner-kicker">ALERT</span>
+          <h3 id="caughtTitle">Detected!</h3>
+          <p id="caughtReason">You were spotted by a security sensor.</p>
+          <div class="banner-actions">
+            <button id="caughtDashBtn" class="ghost-btn" type="button">Dashboard</button>
+            <button id="caughtRetryBtn" class="action-btn action-btn--primary" type="button">Retry Level</button>
+          </div>
+        </div>
 
-        <!-- Level complete banner -->
-        <div id="levelCompleteBanner" class="complete-banner" hidden>
+        <!-- Level Complete Overlay -->
+        <div id="completeBanner" class="status-banner" hidden>
           <span class="tick-badge tick-badge--lg" aria-hidden="true">
             <svg viewBox="0 0 16 16"><polyline points="3.5 8.5 6.8 11.8 12.8 4.8"></polyline></svg>
           </span>
-          <h3>Level 01 Complete</h3>
-          <p>Ghost Mode mastered. Progress saved with a green tick.</p>
-          <div class="complete-actions">
-            <button id="replayLevelBtn" class="ghost-btn" type="button">Practice Again</button>
-            <button id="returnDashBtn" class="action-btn action-btn--primary" type="button">Back to Dashboard</button>
+          <h3 id="completeTitle">Level Complete!</h3>
+          <p id="completeText">Objective secured. Green tick earned.</p>
+          <div class="banner-actions">
+            <button id="completeDashBtn" class="ghost-btn" type="button">Dashboard</button>
+            <button id="nextLevelBtn" class="action-btn action-btn--primary" type="button">Next Level</button>
           </div>
         </div>
       </div>
 
       <footer class="game-controls-bar">
-        <div class="control-hints">
-          <span><kbd class="keycap">WASD</kbd> / <kbd class="keycap">Arrows</kbd> Move</span>
-          <span><kbd class="keycap">Space</kbd> / <kbd class="keycap">Shift</kbd> Ghost Mode</span>
-          <span><kbd class="keycap">E</kbd> Use Object</span>
+        <div id="gameFeedback" class="game-feedback-inline">
+          A/D Walk · Shift Run · Space/W Jump · S Crouch · W/S Climb · G/F Ghost Mode · E Use
         </div>
         <div class="control-buttons">
-          <button id="toggleCloakBtn" class="ghost-btn" type="button">Turn Ghost Mode ON</button>
-          <button id="interactBtn" class="ghost-btn" type="button">Use Object (E)</button>
+          <button id="toggleCloakBtn" class="ghost-btn" type="button">Ghost Mode: OFF (G)</button>
+          <button id="interactBtn" class="ghost-btn" type="button">Use / Collect (E)</button>
         </div>
       </footer>
     </div>
   </section>
 
-  <!-- Modal Overlay (How to Play, Settings, All Games, Level Briefing/Play) -->
+  <!-- Reusable Modal -->
   <div id="modalBackdrop" class="modal-backdrop" hidden>
     <div id="modalDialog" class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
       <div class="modal-header">
@@ -182,6 +181,7 @@
     </div>
   </div>
 
+  <script src="levels.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
