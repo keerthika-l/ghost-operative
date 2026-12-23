@@ -15,7 +15,7 @@ window.GHOST_LEVELS = [
       plat: "#233044",
       platTop: "#7ce8ff",
       accent: "#38bdf8",
-      horizon: "ship",
+      horizon: "training",
       label: "TRAINING DECK"
     },
     playerStart: { x: 80, y: 430 },
@@ -251,7 +251,7 @@ window.GHOST_LEVELS = [
       plat: "#2c313d",
       platTop: "#fb923c",
       accent: "#fb923c",
-      horizon: "ship",
+      horizon: "cargo",
       label: "CARGO BAY 12"
     },
     playerStart: { x: 60, y: 430 },
@@ -311,7 +311,7 @@ window.GHOST_LEVELS = [
       plat: "#381824",
       platTop: "#f87171",
       accent: "#f87171",
-      horizon: "moon",
+      horizon: "command",
       label: "COMMAND CITADEL"
     },
     playerStart: { x: 56, y: 430 },

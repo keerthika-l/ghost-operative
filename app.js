@@ -1005,9 +1005,19 @@
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, CW, CH);
 
-    // Distant nebula / atmospheric haze glow
-    const haze = ctx.createRadialGradient(CW * 0.52 - px * 30, CH * 0.34, 40, CW * 0.52 - px * 30, CH * 0.34, 520);
-    haze.addColorStop(0, t.horizon === "greenhouse" ? "rgba(16, 185, 129, 0.14)" : t.horizon === "wreck" ? "rgba(168, 85, 247, 0.15)" : t.horizon === "asteroid" ? "rgba(245, 158, 11, 0.11)" : "rgba(56, 189, 248, 0.11)");
+    // Distant nebula / atmospheric haze glow tailored per level
+    const hazeColorMap = {
+      training: "rgba(56, 189, 248, 0.13)",
+      moon: "rgba(148, 163, 184, 0.11)",
+      asteroid: "rgba(245, 158, 11, 0.13)",
+      ship: "rgba(59, 130, 246, 0.12)",
+      greenhouse: "rgba(16, 185, 129, 0.15)",
+      cargo: "rgba(251, 146, 60, 0.12)",
+      command: "rgba(239, 68, 68, 0.15)",
+      wreck: "rgba(168, 85, 247, 0.15)"
+    };
+    const haze = ctx.createRadialGradient(CW * 0.52 - px * 30, CH * 0.34, 40, CW * 0.52 - px * 30, CH * 0.34, 540);
+    haze.addColorStop(0, hazeColorMap[t.horizon] || "rgba(56, 189, 248, 0.11)");
     haze.addColorStop(1, "rgba(0, 0, 0, 0)");
     ctx.fillStyle = haze;
     ctx.fillRect(0, 0, CW, CH);
@@ -1154,6 +1164,98 @@
       ctx.beginPath();
       ctx.arc(155, 288, 3, 0, Math.PI * 2);
       ctx.fill();
+    } else if (t.horizon === "training") {
+      ctx.translate(mx * 0.45, 0);
+      // Curved observation window framing a sunlit planet horizon below
+      ctx.fillStyle = "rgba(14, 116, 144, 0.14)";
+      ctx.beginPath();
+      ctx.arc(CW * 0.55, 680, 420, Math.PI * 1.12, Math.PI * 1.88);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(125, 211, 252, 0.25)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(CW * 0.55, 680, 420, Math.PI * 1.12, Math.PI * 1.88);
+      ctx.stroke();
+      // Holographic simulator grid rings
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.1)";
+      ctx.lineWidth = 1.5;
+      for (const r of [110, 175, 240]) {
+        ctx.beginPath();
+        ctx.arc(CW * 0.5, 250, r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      // Soft overhead simulator spotlights
+      for (const lx of [220, 500, 780]) {
+        const spot = ctx.createLinearGradient(lx, 0, lx, 220);
+        spot.addColorStop(0, "rgba(125, 211, 252, 0.16)");
+        spot.addColorStop(1, "rgba(125, 211, 252, 0)");
+        ctx.fillStyle = spot;
+        ctx.beginPath();
+        ctx.moveTo(lx - 26, 0); ctx.lineTo(lx + 26, 0);
+        ctx.lineTo(lx + 90, 220); ctx.lineTo(lx - 90, 220);
+        ctx.closePath(); ctx.fill();
+      }
+    } else if (t.horizon === "cargo") {
+      ctx.translate(mx * 0.55, 0);
+      // Stacked silhouetted industrial freight crates
+      ctx.fillStyle = "rgba(30, 34, 46, 0.65)";
+      ctx.strokeStyle = "rgba(251, 146, 60, 0.18)";
+      ctx.lineWidth = 1.5;
+      for (const [cx, cy, cw, ch] of [[60, 360, 110, 118], [80, 290, 74, 70], [430, 390, 120, 88], [760, 340, 140, 138], [790, 265, 92, 75]]) {
+        ctx.fillRect(cx, cy, cw, ch);
+        ctx.strokeRect(cx, cy, cw, ch);
+      }
+      // Overhead gantry rail + gently swaying crane hook
+      ctx.fillStyle = "rgba(71, 85, 105, 0.38)";
+      ctx.fillRect(-40, 56, CW + 120, 10);
+      const craneX = 350 + Math.sin(time * 0.45) * 90;
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(craneX, 66); ctx.lineTo(craneX, 145);
+      ctx.stroke();
+      ctx.fillStyle = "rgba(251, 146, 60, 0.55)";
+      ctx.fillRect(craneX - 10, 145, 20, 8);
+      // Warm sodium bay light cones
+      for (const lx of [160, 620]) {
+        const cone = ctx.createLinearGradient(lx, 56, lx, 280);
+        cone.addColorStop(0, "rgba(251, 146, 60, 0.16)");
+        cone.addColorStop(1, "rgba(251, 146, 60, 0)");
+        ctx.fillStyle = cone;
+        ctx.beginPath();
+        ctx.moveTo(lx - 18, 56); ctx.lineTo(lx + 18, 56);
+        ctx.lineTo(lx + 96, 280); ctx.lineTo(lx - 96, 280);
+        ctx.closePath(); ctx.fill();
+      }
+    } else if (t.horizon === "command") {
+      ctx.translate(mx * 0.45, 0);
+      // Monumental pulsing crimson reactor core column behind citadel arches
+      const pulse = 0.24 + Math.sin(time * 2.6) * 0.08;
+      const coreGrad = ctx.createLinearGradient(440, 0, 520, 0);
+      coreGrad.addColorStop(0, "rgba(239, 68, 68, 0)");
+      coreGrad.addColorStop(0.5, `rgba(248, 113, 113, ${pulse.toFixed(2)})`);
+      coreGrad.addColorStop(1, "rgba(239, 68, 68, 0)");
+      ctx.fillStyle = coreGrad;
+      ctx.fillRect(420, 0, 120, 478);
+
+      // Eclipse halo
+      ctx.strokeStyle = "rgba(248, 113, 113, 0.28)";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(480, 185, 76, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Diagonal citadel support trusses
+      ctx.strokeStyle = "rgba(127, 29, 29, 0.45)";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(60, 478); ctx.lineTo(240, 0);
+      ctx.moveTo(900, 478); ctx.lineTo(720, 0);
+      ctx.stroke();
+      // Subtle red alert strobe wash
+      const strobe = (0.04 + Math.max(0, Math.sin(time * 1.8)) * 0.05).toFixed(2);
+      ctx.fillStyle = `rgba(239, 68, 68, ${strobe})`;
+      ctx.fillRect(-40, 0, CW + 120, 478);
     } else if (t.horizon === "ship") {
       ctx.translate(mx * 0.5, 0);
       // Bulkhead ribs & recessed windows showing stars
