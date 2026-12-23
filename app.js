@@ -749,68 +749,19 @@
     );
   }
 
+  function hasHeadroom(p, allPlats) {
+    const standTop = p.y - 18;
+    const standH = 48;
+    return !allPlats.some((plat) => rectsOverlap(p.x + 2, standTop, p.w - 4, standH, plat.x, plat.y, plat.w, plat.h));
+  }
+
   function update(dt) {
     if (!sim || sim.status !== "playing") return;
     sim.time += dt;
     const mul = speedScale();
     const p = sim.player;
 
-    const left = keys.has("a") || keys.has("arrowleft");
-    const right = keys.has("d") || keys.has("arrowright");
-    const up = keys.has("w") || keys.has("arrowup");
-    const down = keys.has("s") || keys.has("arrowdown");
-    const running = keys.has("shift");
-    const ladder = findLadder(p);
-
-    // Climbing logic
-    if (ladder && (up || down)) {
-      p.climbing = true;
-      p.crouching = false;
-      p.vy = 0;
-    } else if (!ladder) {
-      p.climbing = false;
-    }
-
-    // Crouch logic (only on ground and not climbing)
-    const wantCrouch = !p.climbing && p.onGround && down;
-    if (wantCrouch && !p.crouching) {
-      p.crouching = true;
-      p.y += 18;
-      p.h = 30;
-    } else if (!wantCrouch && p.crouching) {
-      p.crouching = false;
-      p.y -= 18;
-      p.h = 48;
-    }
-
-    // Horizontal movement
-    p.running = running && !p.crouching && (left || right);
-    const moveSpeed = p.crouching ? 105 : p.running ? 265 : 175;
-    if (left && !right) {
-      p.vx = -moveSpeed;
-      p.facing = -1;
-    } else if (right && !left) {
-      p.vx = moveSpeed;
-      p.facing = 1;
-    } else {
-      p.vx = 0;
-    }
-
-    p.x = Math.max(8, Math.min(CW - p.w - 8, p.x + p.vx * dt));
-    if (Math.abs(p.vx) > 10 && sim.training) {
-      sim.training.walked = true;
-    }
-    if (levelDef.id === 2 && sim.training && p.x > 395) {
-      sim.training.crossedLaser = true;
-    }
-    if (sim.training && sim.training.cameraWarn > 0) {
-      sim.training.cameraWarn = Math.max(0, sim.training.cameraWarn - dt);
-    }
-    if (Math.abs(p.vx) > 10 && (p.onGround || p.climbing)) {
-      p.walkPhase += dt * (p.running ? 14 : 9);
-    }
-
-    // Update moving platforms first
+    // Update moving platforms first so collision uses current frame positions
     for (const mp of sim.movingPlatforms) {
       mp.prevX = mp.x;
       mp.x += mp.dir * mp.speed * mul * dt;
@@ -824,38 +775,67 @@
       tg.isOpen = cycle < tg.openRatio;
     }
 
-    // Vertical movement
-    if (p.climbing) {
-      if (up) p.y -= 145 * dt;
-      else if (down) p.y += 145 * dt;
-      p.onGround = false;
-    } else {
-      p.vy += GRAVITY * dt;
-      const prevBottom = p.y + p.h;
-      p.y += p.vy * dt;
-      p.onGround = false;
+    const allPlats = [...levelDef.platforms, ...sim.movingPlatforms];
+    const left = keys.has("a") || keys.has("arrowleft");
+    const right = keys.has("d") || keys.has("arrowright");
+    const up = keys.has("w") || keys.has("arrowup");
+    const down = keys.has("s") || keys.has("arrowdown");
+    const running = keys.has("shift");
+    const ladder = findLadder(p);
 
-      // One-way top platform landings + floor + moving platforms
-      const allPlats = [...levelDef.platforms, ...sim.movingPlatforms];
+    // Climbing logic (properly restore standing height when grabbing a ladder)
+    if (ladder && (up || down)) {
+      if (!p.climbing) {
+        if (p.crouching) {
+          p.y -= 18;
+          p.h = 48;
+          p.crouching = false;
+        }
+        p.climbing = true;
+        p.vy = 0;
+      }
+    } else if (!ladder) {
+      p.climbing = false;
+    }
+
+    // Crouch logic (only on ground, not climbing, and only stand up when headroom is clear)
+    const wantCrouch = !p.climbing && p.onGround && down;
+    if (wantCrouch && !p.crouching) {
+      p.crouching = true;
+      p.y += 18;
+      p.h = 30;
+    } else if (!wantCrouch && p.crouching && hasHeadroom(p, allPlats)) {
+      p.crouching = false;
+      p.y -= 18;
+      p.h = 48;
+    }
+
+    // Horizontal movement + solid blocking against shelves/platforms and closed timed gates
+    p.running = running && !p.crouching && (left || right);
+    const moveSpeed = p.crouching ? 105 : p.running ? 265 : 175;
+    if (left && !right) {
+      p.vx = -moveSpeed;
+      p.facing = -1;
+    } else if (right && !left) {
+      p.vx = moveSpeed;
+      p.facing = 1;
+    } else {
+      p.vx = 0;
+    }
+
+    p.x = Math.max(8, Math.min(CW - p.w - 8, p.x + p.vx * dt));
+
+    if (!p.climbing) {
+      // Block horizontal entry into solid platforms (ignore tiny lip so feet can slide onto floor cleanly)
       for (const plat of allPlats) {
-        if (
-          p.vy >= 0 &&
-          p.x + p.w > plat.x + 2 &&
-          p.x < plat.x + plat.w - 2 &&
-          prevBottom <= plat.y + 12 &&
-          p.y + p.h >= plat.y
-        ) {
-          p.y = plat.y - p.h;
-          p.vy = 0;
-          p.onGround = true;
-          if (typeof plat.prevX === "number") {
-            p.x = Math.max(8, Math.min(CW - p.w - 8, p.x + (plat.x - plat.prevX)));
-          }
+        if (rectsOverlap(p.x, p.y + 4, p.w, p.h - 8, plat.x, plat.y, plat.w, plat.h)) {
+          if (p.vx > 0) p.x = plat.x - p.w;
+          else if (p.vx < 0) p.x = plat.x + plat.w;
         }
       }
     }
 
-    // Block player on closed timed gates
+    // Block player horizontally on closed timed gates
     for (const tg of sim.timedGates) {
       if (!tg.isOpen && rectsOverlap(p.x, p.y, p.w, p.h, tg.x, tg.y, tg.w, tg.h)) {
         if (p.x + p.w / 2 < tg.x + tg.w / 2) p.x = tg.x - p.w;
@@ -863,6 +843,70 @@
       }
     }
 
+    if (Math.abs(p.vx) > 10 && sim.training) {
+      sim.training.walked = true;
+    }
+    if (levelDef.id === 2 && sim.training && p.x > 395) {
+      sim.training.crossedLaser = true;
+    }
+    if (sim.training && sim.training.cameraWarn > 0) {
+      sim.training.cameraWarn = Math.max(0, sim.training.cameraWarn - dt);
+    }
+    if (Math.abs(p.vx) > 10 && (p.onGround || p.climbing)) {
+      p.walkPhase += dt * (p.running ? 14 : 9);
+    }
+
+    // Vertical movement + reliable landing / underside blocking
+    if (p.climbing && ladder) {
+      if (up) p.y -= 145 * dt;
+      else if (down) p.y += 145 * dt;
+      // Stop cleanly at bottom of ladder / floor
+      const maxLadderBottom = ladder.y + ladder.h;
+      if (p.y + p.h >= maxLadderBottom && down) {
+        p.y = maxLadderBottom - p.h;
+        p.climbing = false;
+        p.onGround = true;
+      } else {
+        p.onGround = false;
+      }
+    } else {
+      p.vy += GRAVITY * dt;
+      const prevTop = p.y;
+      const prevBottom = p.y + p.h;
+      p.y += p.vy * dt;
+      p.onGround = false;
+
+      for (const plat of allPlats) {
+        const xOverlap = p.x + p.w > plat.x + 1 && p.x < plat.x + plat.w - 1;
+        if (!xOverlap) continue;
+
+        // Landing cleanly on top of platform / moving platform
+        if (p.vy >= 0 && prevBottom <= plat.y + 10 && p.y + p.h >= plat.y) {
+          p.y = plat.y - p.h;
+          p.vy = 0;
+          p.onGround = true;
+          if (typeof plat.prevX === "number") {
+            const carry = plat.x - plat.prevX;
+            p.x = Math.max(8, Math.min(CW - p.w - 8, p.x + carry));
+          }
+        } else if (p.vy < 0 && !ladder && prevTop >= plat.y + plat.h - 10 && p.y <= plat.y + plat.h) {
+          // Blocked cleanly under shelves/platforms when jumping upward (unless on a ladder)
+          p.y = plat.y + plat.h;
+          p.vy = 0;
+        }
+      }
+    }
+
+    // Final world bounds clamp (preserve exact bottom floor resting height)
+    if (p.y < 20) {
+      p.y = 20;
+      if (p.vy < 0) p.vy = 0;
+    }
+    if (p.y + p.h > 478 && levelDef.platforms.some((pl) => pl.y === 478 && p.x + p.w > pl.x && p.x < pl.x + pl.w)) {
+      p.y = 478 - p.h;
+      p.vy = 0;
+      p.onGround = true;
+    }
     p.y = Math.max(20, Math.min(CH - p.h, p.y));
 
     // Smooth Ghost Mode transition blend & subtle motion trail
