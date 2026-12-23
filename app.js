@@ -370,23 +370,57 @@
       <ul class="howto-list">
         <li>
           <span class="howto-step">01</span>
-          <span>Select <strong>Play</strong> or click any mission card to start your next assignment.</span>
+          <div class="howto-content">
+            <strong>Move</strong>
+            <span>Navigate quietly through each area and stay out of guard and camera sightlines.</span>
+            <div class="howto-keys">
+              <kbd class="keycap">W</kbd>
+              <kbd class="keycap">A</kbd>
+              <kbd class="keycap">S</kbd>
+              <kbd class="keycap">D</kbd>
+              <span>or</span>
+              <kbd class="keycap">↑</kbd>
+              <kbd class="keycap">↓</kbd>
+              <kbd class="keycap">←</kbd>
+              <kbd class="keycap">→</kbd>
+            </div>
+          </div>
         </li>
         <li>
           <span class="howto-step">02</span>
-          <span>Complete objectives cleanly to unlock the next level and earn a <strong>green tick</strong>.</span>
+          <div class="howto-content">
+            <strong>Become Invisible</strong>
+            <span>Toggle your Ghost Cloak to turn invisible and slip past guards or security sweeps. Your cloak energy drains while hidden and recharges once you are visible.</span>
+            <div class="howto-keys">
+              <kbd class="keycap">Space</kbd>
+              <span>or</span>
+              <kbd class="keycap">Shift</kbd>
+              <span>— Toggle Ghost Cloak</span>
+            </div>
+          </div>
         </li>
         <li>
           <span class="howto-step">03</span>
-          <span>Track overall completion in the <strong>Player Progress</strong> bar at the top of the dashboard.</span>
-        </li>
-        <li>
-          <span class="howto-step">04</span>
-          <span>Use <strong>Sound</strong> or <strong>Settings</strong> anytime to adjust audio, difficulty, and motion.</span>
+          <div class="howto-content">
+            <strong>Use Objects (When Visible)</strong>
+            <span>You cannot interact while invisible. Turn your cloak <strong>off</strong> to become visible again, then interact with doors, switches, terminals, and keycards.</span>
+            <div class="howto-keys">
+              <kbd class="keycap">E</kbd>
+              <span>— Use nearby object</span>
+            </div>
+          </div>
         </li>
       </ul>
+      <div class="howto-tip">
+        <strong>Core loop:</strong> Move into position → Become invisible to pass danger → Become visible again → Press <kbd class="keycap">E</kbd> to use objects.
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="action-btn action-btn--primary" id="howtoGotIt">Got It</button>
+      </div>
       `
     );
+    const gotItBtn = document.getElementById("howtoGotIt");
+    if (gotItBtn) gotItBtn.addEventListener("click", closeModal);
   }
 
   function openSettings() {
