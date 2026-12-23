@@ -479,6 +479,12 @@
       movingPlatforms: (levelDef.movingPlatforms || []).map((mp) => ({ ...mp, prevX: mp.x })),
       alienPlants: (levelDef.alienPlants || []).map((ap) => ({ ...ap, tipX: ap.x, tipY: ap.y - ap.h })),
       timedGates: (levelDef.timedGates || []).map((tg) => ({ ...tg, isOpen: true })),
+      training: {
+        walked: false,
+        cloakOn: false,
+        cloakOff: false,
+        cameraWarn: 0
+      },
       stars: Array.from({ length: 54 }, (_, i) => ({
         x: (i * 197) % CW,
         y: (i * 89) % 340,
@@ -545,10 +551,12 @@
         return;
       }
       sim.ghostMode = true;
+      if (sim.training) sim.training.cloakOn = true;
       gameFeedback.textContent = "Invisible (transparent blue glow)! Avoid hazards, turn OFF to interact.";
       playTone(540, 260, 0.18, "sine", 0.05);
     } else {
       sim.ghostMode = false;
+      if (sim.training && sim.training.cloakOn) sim.training.cloakOff = true;
       gameFeedback.textContent = "Visible again — press E to use switches, collect items, or open the airlock.";
       playTone(260, 560, 0.18, "sine", 0.05);
     }
@@ -682,6 +690,12 @@
     }
 
     p.x = Math.max(8, Math.min(CW - p.w - 8, p.x + p.vx * dt));
+    if (Math.abs(p.vx) > 10 && sim.training) {
+      sim.training.walked = true;
+    }
+    if (sim.training && sim.training.cameraWarn > 0) {
+      sim.training.cameraWarn = Math.max(0, sim.training.cameraWarn - dt);
+    }
     if (Math.abs(p.vx) > 10 && (p.onGround || p.climbing)) {
       p.walkPhase += dt * (p.running ? 14 : 9);
     }
@@ -821,8 +835,17 @@
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
         if (dist < c.range && Math.abs(diff) < 0.28) {
-          triggerCaught("Caught in a security camera beam.");
-          return;
+          if (levelDef.id === 1) {
+            // Safe training room: soft warning instead of instant fail
+            if (sim.training && sim.training.cameraWarn <= 0) {
+              sim.training.cameraWarn = 1.6;
+              gameFeedback.textContent = "Camera spotted you! Try pressing G to slip past invisibly (no penalty here).";
+              playTone(320, 260, 0.12, "sine", 0.04);
+            }
+          } else {
+            triggerCaught("Caught in a security camera beam.");
+            return;
+          }
         }
       }
     }
@@ -1626,6 +1649,55 @@
 
     // Player Astronaut
     drawAstronaut(sim.player, sim.ghostMode);
+
+    // Level 1 Training Deck subtle floor guides & compact practice checklist
+    if (levelDef.id === 1 && sim.training) {
+      ctx.save();
+      ctx.font = "600 10px 'JetBrains Mono', monospace";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(52, 211, 153, 0.55)";
+      ctx.fillText("SAFE ZONE", 140, 466);
+      ctx.fillStyle = "rgba(248, 113, 113, 0.55)";
+      ctx.fillText("CAMERA ZONE", 580, 466);
+      ctx.fillStyle = "rgba(52, 211, 153, 0.72)";
+      ctx.fillText("EXIT →", 830, 466);
+
+      // Compact training checklist in top-left of canvas
+      const boxX = 18;
+      const boxY = 18;
+      const steps = [
+        { label: "Walk around (A / D)", done: sim.training.walked },
+        { label: "Turn Ghost Mode ON (G)", done: sim.training.cloakOn },
+        { label: "Turn Ghost Mode OFF (G)", done: sim.training.cloakOff }
+      ];
+      ctx.fillStyle = "rgba(6, 12, 22, 0.78)";
+      ctx.strokeStyle = "rgba(124, 232, 255, 0.28)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(boxX, boxY, 216, 86, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = "left";
+      ctx.font = "600 9.5px 'JetBrains Mono', monospace";
+      ctx.fillStyle = "rgba(124, 232, 255, 0.85)";
+      ctx.fillText("TRAINING DECK — NO PRESSURE", boxX + 12, boxY + 18);
+
+      ctx.font = "500 11.5px 'Inter', system-ui, sans-serif";
+      steps.forEach((st, idx) => {
+        const sy = boxY + 38 + idx * 19;
+        ctx.fillStyle = st.done ? "#34d399" : "rgba(241, 245, 249, 0.78)";
+        ctx.fillText((st.done ? "✓  " : "○  ") + st.label, boxX + 12, sy);
+      });
+
+      if (sim.training.cameraWarn > 0) {
+        ctx.fillStyle = "rgba(245, 158, 11, 0.92)";
+        ctx.font = "600 11px 'JetBrains Mono', monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("DETECTED — PRESS G FOR GHOST MODE", CW / 2, 40);
+      }
+      ctx.restore();
+    }
   }
 
   function loop(ts) {
