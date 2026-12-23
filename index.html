@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GHOST OPERATIVE</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="phase-intro">
+  <!-- Subtle ambient sound toggle (available across both phases) -->
+  <button id="soundToggle" class="sound-toggle" type="button" aria-pressed="true" aria-label="Toggle sound">
+    <span class="sound-dot" aria-hidden="true"></span>
+    <span class="sound-label">SOUND ON</span>
+  </button>
+
+  <!-- Phase 1: Black Intro Sequence -->
+  <section id="introScreen" class="intro-screen" aria-label="Intro screen">
+    <div class="intro-title-wrap">
+      <h1 id="introTitle" class="intro-title">GHOST OPERATIVE</h1>
+      <div id="introLine" class="intro-line" aria-hidden="true"></div>
+    </div>
+    <button id="skipIntro" class="skip-intro" type="button">SKIP</button>
+  </section>
+
+  <!-- Phase 2: Operative Dashboard -->
+  <main id="dashboard" class="dashboard" aria-label="Ghost Operative Dashboard" aria-hidden="true">
+    <header class="dash-header">
+      <div class="brand-group">
+        <span class="brand-mark">GHOST OPERATIVE</span>
+        <span class="brand-sep">/</span>
+        <span class="brand-sub">COMMAND CONSOLE</span>
+      </div>
+
+      <div class="header-meta">
+        <div class="status-pill">
+          <span class="status-dot"></span>
+          <span>SECURE LINK</span>
+        </div>
+        <time id="utcClock" class="utc-clock">00:00:00 UTC</time>
+        <button id="replayIntro" class="ghost-btn" type="button">REPLAY INTRO</button>
+      </div>
+    </header>
+
+    <div class="dash-content">
+      <!-- KPI Row -->
+      <section class="kpi-grid" aria-label="System overview">
+        <article class="kpi-card">
+          <span class="kpi-label">ACTIVE OPERATIVES</span>
+          <div class="kpi-value">04</div>
+          <span class="kpi-meta">3 deployed · 1 standby</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">THREAT LEVEL</span>
+          <div class="kpi-value kpi-value--amber">ELEVATED</div>
+          <span class="kpi-meta">Sector 07 monitoring</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">ENCRYPTION</span>
+          <div class="kpi-value">AES-256</div>
+          <span class="kpi-meta">Key rotation in 14m</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">SIGNAL INTEGRITY</span>
+          <div class="kpi-value" id="signalValue">98.4%</div>
+          <div class="signal-bar" aria-hidden="true">
+            <div class="signal-fill" id="signalFill" style="width: 98.4%"></div>
+          </div>
+        </article>
+      </section>
+
+      <!-- Main Workspace Grid -->
+      <section class="workspace-grid">
+        <!-- Operations List -->
+        <div class="panel ops-panel">
+          <div class="panel-header">
+            <h2 class="panel-title">ACTIVE OPERATIONS</h2>
+            <div class="filter-tabs" role="tablist" aria-label="Filter operations">
+              <button class="filter-tab is-active" type="button" data-filter="all">ALL</button>
+              <button class="filter-tab" type="button" data-filter="active">ACTIVE</button>
+              <button class="filter-tab" type="button" data-filter="standby">STANDBY</button>
+            </div>
+          </div>
+
+          <ul id="opsList" class="ops-list" role="list"></ul>
+        </div>
+
+        <!-- Briefing Detail Panel -->
+        <aside class="panel detail-panel" aria-live="polite">
+          <div class="panel-header">
+            <h2 class="panel-title">OPERATION BRIEF</h2>
+            <span id="detailCode" class="detail-code">OP-041</span>
+          </div>
+
+          <div class="detail-body">
+            <div class="detail-title-row">
+              <h3 id="detailTitle" class="detail-title">Nightfall Relay</h3>
+              <span id="detailBadge" class="badge badge--active">ACTIVE</span>
+            </div>
+            <p id="detailSummary" class="detail-summary">
+              Silent intercept across coastal relay node. Maintain zero RF footprint until extraction window opens.
+            </p>
+
+            <dl class="detail-meta">
+              <div>
+                <dt>REGION</dt>
+                <dd id="detailRegion">Northern Corridor</dd>
+              </div>
+              <div>
+                <dt>LEAD</dt>
+                <dd id="detailLead">SPECTRE-2</dd>
+              </div>
+              <div>
+                <dt>WINDOW</dt>
+                <dd id="detailWindow">02:40 UTC</dd>
+              </div>
+              <div>
+                <dt>PRIORITY</dt>
+                <dd id="detailPriority">HIGH</dd>
+              </div>
+            </dl>
+          </div>
+        </aside>
+      </section>
+    </div>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
