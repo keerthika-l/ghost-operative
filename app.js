@@ -2128,49 +2128,178 @@
       ctx.restore();
     }
 
-    // Sci-Fi Floating Drones
+    // Realistic 2D Sci-Fi Patrol Drones with metal bodies, spinning rotors, sensors, lights & shadows
     for (const d of sim.drones) {
       const hover = Math.sin(sim.time * 4 + d.x * 0.03) * 4;
       const dy = d.y + hover;
+      const tilt = d.dir * 0.07;
+      const spin = Math.sin(sim.time * 38 + d.x);
+
       ctx.save();
-      // Soft scanning cone
-      const dGrad = ctx.createLinearGradient(d.x, dy + 8, d.x, dy + d.vision);
+      // Soft shadow cast on main deck below drone
+      const heightBelow = Math.max(0, 478 - dy);
+      if (heightBelow < 360) {
+        const sScale = Math.max(0.32, 1 - heightBelow / 420);
+        ctx.fillStyle = `rgba(0, 0, 0, ${(0.28 * sScale).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.ellipse(d.x, 479, 26 * sScale, 4.5 * sScale, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Soft downward scanning cone with subtle dashed edge rays
+      const dGrad = ctx.createLinearGradient(d.x, dy + 10, d.x, dy + d.vision);
       dGrad.addColorStop(0, "rgba(248, 113, 113, 0.34)");
+      dGrad.addColorStop(0.7, "rgba(248, 113, 113, 0.12)");
       dGrad.addColorStop(1, "rgba(248, 113, 113, 0)");
       ctx.fillStyle = dGrad;
       ctx.beginPath();
-      ctx.moveTo(d.x, dy + 8);
+      ctx.moveTo(d.x, dy + 10);
       ctx.lineTo(d.x - 32, dy + d.vision);
       ctx.lineTo(d.x + 32, dy + d.vision);
       ctx.closePath();
       ctx.fill();
 
-      // Hover thruster jets
-      ctx.fillStyle = "rgba(56, 189, 248, 0.65)";
-      const flame = 5 + Math.sin(sim.time * 24) * 2;
+      ctx.strokeStyle = "rgba(248, 113, 113, 0.32)";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 5]);
       ctx.beginPath();
-      ctx.moveTo(d.x - 13, dy + 8); ctx.lineTo(d.x - 10, dy + 8 + flame); ctx.lineTo(d.x - 7, dy + 8);
-      ctx.moveTo(d.x + 7, dy + 8); ctx.lineTo(d.x + 10, dy + 8 + flame); ctx.lineTo(d.x + 13, dy + 8);
+      ctx.moveTo(d.x, dy + 10); ctx.lineTo(d.x - 32, dy + d.vision);
+      ctx.moveTo(d.x, dy + 10); ctx.lineTo(d.x + 32, dy + d.vision);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.translate(d.x, dy);
+      ctx.rotate(tilt);
+
+      // Dual angled rotor outrigger arms
+      ctx.strokeStyle = "#64748b";
+      ctx.lineWidth = 3.5;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-14, -1); ctx.lineTo(-28, -6);
+      ctx.moveTo(14, -1); ctx.lineTo(28, -6);
+      ctx.stroke();
+
+      // Rotor motor pods
+      for (const rx of [-28, 28]) {
+        ctx.fillStyle = "#1e293b";
+        ctx.strokeStyle = "#94a3b8";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(rx - 4, -9, 8, 6, 1.5);
+        ctx.fill();
+        ctx.stroke();
+
+        // Visible spinning rotor blur disc + blades
+        ctx.fillStyle = "rgba(186, 230, 253, 0.25)";
+        ctx.beginPath();
+        ctx.ellipse(rx, -10.5, 13, 2.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(226, 232, 240, 0.72)";
+        ctx.lineWidth = 1.6;
+        const bw = 5 + Math.abs(spin) * 8;
+        ctx.beginPath();
+        ctx.moveTo(rx - bw, -10.5);
+        ctx.lineTo(rx + bw, -10.5);
+        ctx.stroke();
+
+        // Tiny navigation strobe under each rotor pod
+        const navOn = Math.sin(sim.time * 6) > 0;
+        ctx.fillStyle = rx < 0
+          ? (navOn ? "#ef4444" : "#7f1d1d")
+          : (navOn ? "#22c55e" : "#14532d");
+        ctx.beginPath();
+        ctx.arc(rx, -2.5, 1.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Soft flickering hover thruster jets under main hull
+      const flame = 5 + Math.sin(sim.time * 26) * 2.2;
+      ctx.fillStyle = "rgba(56, 189, 248, 0.65)";
+      ctx.beginPath();
+      ctx.moveTo(-12, 8); ctx.lineTo(-9, 8 + flame); ctx.lineTo(-6, 8);
+      ctx.moveTo(6, 8); ctx.lineTo(9, 8 + flame); ctx.lineTo(12, 8);
       ctx.fill();
 
-      // Armored drone chassis
-      ctx.fillStyle = "#1e293b";
-      ctx.strokeStyle = "#94a3b8";
-      ctx.lineWidth = 1.6;
+      // Drop shadow under hull belly
+      ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
       ctx.beginPath();
-      ctx.ellipse(d.x, dy, 22, 10, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 2, 21, 9.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Armored layered metallic hull body
+      const hullGrad = ctx.createLinearGradient(0, -11, 0, 10);
+      hullGrad.addColorStop(0, "#cbd5e1");
+      hullGrad.addColorStop(0.45, "#475569");
+      hullGrad.addColorStop(1, "#0f172a");
+      ctx.fillStyle = hullGrad;
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 21, 10, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      // Top fin
-      ctx.fillStyle = "#475569";
-      ctx.fillRect(d.x - 6, dy - 13, 12, 4);
-      // Sensor eye
+
+      // Panel seam & tiny metal rivets
+      ctx.strokeStyle = "rgba(15, 23, 42, 0.55)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(-16, 1); ctx.lineTo(16, 1);
+      ctx.stroke();
+      ctx.fillStyle = "rgba(226, 232, 240, 0.45)";
+      ctx.fillRect(-10, -4, 1.5, 1.5);
+      ctx.fillRect(0, -4, 1.5, 1.5);
+      ctx.fillRect(10, -4, 1.5, 1.5);
+
+      // Dorsal stabilizer fin + tiny comms antenna with warning LED
+      ctx.fillStyle = "#334155";
+      ctx.strokeStyle = "#64748b";
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.roundRect(-7, -14, 14, 5, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.75)";
+      ctx.beginPath();
+      ctx.moveTo(-3 * d.dir, -14); ctx.lineTo(-5 * d.dir, -21);
+      ctx.stroke();
+      ctx.fillStyle = Math.sin(sim.time * 5.5) > 0 ? "#f87171" : "#7f1d1d";
+      ctx.beginPath();
+      ctx.arc(-5 * d.dir, -21, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Underside scanner gimbal dome
+      ctx.fillStyle = "#0f172a";
+      ctx.strokeStyle = "#64748b";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(0, 8, 4.2, 0, Math.PI);
+      ctx.fill();
+      ctx.stroke();
+
+      // Forward-facing multi-ring optical sensor eye + glass glint
+      const ex = d.dir * 10;
+      ctx.fillStyle = "#0f172a";
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.arc(ex, 0.5, 4.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
       ctx.fillStyle = "#ef4444";
       ctx.shadowColor = "#ef4444";
-      ctx.shadowBlur = 8;
+      ctx.shadowBlur = 9;
       ctx.beginPath();
-      ctx.arc(d.x + d.dir * 10, dy, 3.8, 0, Math.PI * 2);
+      ctx.arc(ex, 0.5, 2.7, 0, Math.PI * 2);
       ctx.fill();
+      ctx.shadowBlur = 0;
+
+      ctx.fillStyle = "rgba(255, 255, 255, 0.8)";
+      ctx.beginPath();
+      ctx.arc(ex - 1, -0.8, 1.0, 0, Math.PI * 2);
+      ctx.fill();
+
       ctx.restore();
     }
 
