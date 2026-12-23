@@ -12,7 +12,8 @@
   ];
 
   const DEFAULT_STATE = {
-    soundOn: true,
+    sfxOn: true,
+    musicOn: true,
     reducedMotion: false,
     difficulty: "Normal",
     completedLevels: []
@@ -23,8 +24,10 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return { ...DEFAULT_STATE };
       const parsed = JSON.parse(raw);
+      const legacySound = typeof parsed.soundOn === "boolean" ? parsed.soundOn : true;
       return {
-        soundOn: typeof parsed.soundOn === "boolean" ? parsed.soundOn : true,
+        sfxOn: typeof parsed.sfxOn === "boolean" ? parsed.sfxOn : legacySound,
+        musicOn: typeof parsed.musicOn === "boolean" ? parsed.musicOn : legacySound,
         reducedMotion: Boolean(parsed.reducedMotion),
         difficulty: parsed.difficulty || "Normal",
         completedLevels: Array.isArray(parsed.completedLevels) ? parsed.completedLevels : []
@@ -70,8 +73,10 @@
   const playBtn = document.getElementById("playBtn");
   const howToPlayBtn = document.getElementById("howToPlayBtn");
   const settingsBtn = document.getElementById("settingsBtn");
-  const soundToggleBtn = document.getElementById("soundToggle");
-  const soundBtnText = document.getElementById("soundBtnText");
+  const sfxToggleBtn = document.getElementById("sfxToggle");
+  const sfxBtnText = document.getElementById("sfxBtnText");
+  const musicToggleBtn = document.getElementById("musicToggle");
+  const musicBtnText = document.getElementById("musicBtnText");
   const allGamesBtn = document.getElementById("allGamesBtn");
 
   const gameView = document.getElementById("gameView");
@@ -87,7 +92,8 @@
   const cloakStateText = document.getElementById("cloakStateText");
   const energyFill = document.getElementById("energyFill");
   const energyValue = document.getElementById("energyValue");
-  const gameSoundBtn = document.getElementById("gameSoundBtn");
+  const gameSfxBtn = document.getElementById("gameSfxBtn");
+  const gameMusicBtn = document.getElementById("gameMusicBtn");
   const pauseBtn = document.getElementById("pauseBtn");
   const restartLevelBtn = document.getElementById("restartLevelBtn");
   const pauseBanner = document.getElementById("pauseBanner");
@@ -114,7 +120,16 @@
   const modalBody = document.getElementById("modalBody");
   const modalClose = document.getElementById("modalClose");
 
-  // Audio
+  // Audio (separate SFX and ambient sci-fi music)
+  let musicTimer = null;
+  let musicStep = 0;
+  const AMBIENT_CHORDS = [
+    [130.81, 196.0, 246.94],
+    [110.0, 164.81, 220.0],
+    [146.83, 220.0, 261.63],
+    [123.47, 185.0, 246.94]
+  ];
+
   function getAudio() {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return null;
@@ -123,8 +138,48 @@
     return audioCtx;
   }
 
+  function playMusicChord() {
+    if (!state.musicOn) return;
+    const ac = getAudio();
+    if (!ac || ac.state !== "running") return;
+    try {
+      const now = ac.currentTime;
+      const chord = AMBIENT_CHORDS[musicStep % AMBIENT_CHORDS.length];
+      musicStep += 1;
+      const master = ac.createGain();
+      master.gain.setValueAtTime(0.0001, now);
+      master.gain.exponentialRampToValueAtTime(0.022, now + 1.2);
+      master.gain.exponentialRampToValueAtTime(0.0001, now + 4.4);
+      const filter = ac.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(480, now);
+      filter.connect(master);
+      master.connect(ac.destination);
+      chord.forEach((f) => {
+        const osc = ac.createOscillator();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(f, now);
+        osc.connect(filter);
+        osc.start(now);
+        osc.stop(now + 4.5);
+      });
+    } catch {
+      // ignore
+    }
+  }
+
+  function syncMusicLoop() {
+    if (state.musicOn && !musicTimer) {
+      playMusicChord();
+      musicTimer = setInterval(playMusicChord, 4200);
+    } else if (!state.musicOn && musicTimer) {
+      clearInterval(musicTimer);
+      musicTimer = null;
+    }
+  }
+
   function playTone(freq, endFreq, dur, type = "sine", vol = 0.05) {
-    if (!state.soundOn) return;
+    if (!state.sfxOn) return;
     const ac = getAudio();
     if (!ac) return;
     try {
@@ -146,7 +201,7 @@
   }
 
   function playIntroSound() {
-    if (!state.soundOn) return;
+    if (!state.sfxOn) return;
     const ac = getAudio();
     if (!ac) return;
     try {
@@ -226,9 +281,17 @@
 
   // Dashboard
   function updateSoundUI() {
-    soundToggleBtn.setAttribute("aria-pressed", String(state.soundOn));
-    soundBtnText.textContent = state.soundOn ? "Sound: On" : "Sound: Off";
-    gameSoundBtn.textContent = state.soundOn ? "🔊" : "🔇";
+    sfxToggleBtn.setAttribute("aria-pressed", String(state.sfxOn));
+    sfxBtnText.textContent = state.sfxOn ? "SFX: On" : "SFX: Off";
+    musicToggleBtn.setAttribute("aria-pressed", String(state.musicOn));
+    musicBtnText.textContent = state.musicOn ? "Music: On" : "Music: Off";
+
+    gameSfxBtn.textContent = state.sfxOn ? "SFX ON" : "SFX OFF";
+    gameSfxBtn.classList.toggle("is-off", !state.sfxOn);
+    gameMusicBtn.textContent = state.musicOn ? "MUS ON" : "MUS OFF";
+    gameMusicBtn.classList.toggle("is-off", !state.musicOn);
+
+    syncMusicLoop();
   }
 
   function applyMotionPref() {
@@ -361,8 +424,12 @@
     wrap.style.cssText = "display:flex;flex-direction:column;gap:12px;";
     wrap.innerHTML = `
       <label class="setting-row">
-        <span>Sound Effects</span>
-        <input type="checkbox" id="setSound" ${state.soundOn ? "checked" : ""} />
+        <span>Sound Effects (SFX)</span>
+        <input type="checkbox" id="setSfx" ${state.sfxOn ? "checked" : ""} />
+      </label>
+      <label class="setting-row">
+        <span>Background Music</span>
+        <input type="checkbox" id="setMusic" ${state.musicOn ? "checked" : ""} />
       </label>
       <label class="setting-row">
         <span>Hazard Speed</span>
@@ -381,8 +448,14 @@
         <button type="button" class="danger-btn" id="setRestart">Restart</button>
       </div>
     `;
-    wrap.querySelector("#setSound").addEventListener("change", (e) => {
-      state.soundOn = e.target.checked;
+    wrap.querySelector("#setSfx").addEventListener("change", (e) => {
+      state.sfxOn = e.target.checked;
+      saveState();
+      updateSoundUI();
+      if (state.sfxOn) playTone(560, 680, 0.08);
+    });
+    wrap.querySelector("#setMusic").addEventListener("change", (e) => {
+      state.musicOn = e.target.checked;
       saveState();
       updateSoundUI();
     });
@@ -2042,18 +2115,26 @@
   allGamesBtn.addEventListener("click", openAllGames);
   completeRestartBtn.addEventListener("click", openCompleteRestartConfirm);
 
-  function toggleSound() {
-    state.soundOn = !state.soundOn;
+  function toggleSfx() {
+    state.sfxOn = !state.sfxOn;
     saveState();
     updateSoundUI();
-    if (state.soundOn) playTone(560, 680, 0.08);
+    if (state.sfxOn) playTone(560, 680, 0.08);
   }
-  soundToggleBtn.addEventListener("click", toggleSound);
-  gameSoundBtn.addEventListener("click", toggleSound);
+  function toggleMusic() {
+    state.musicOn = !state.musicOn;
+    saveState();
+    updateSoundUI();
+    if (state.musicOn) getAudio();
+  }
+  sfxToggleBtn.addEventListener("click", toggleSfx);
+  gameSfxBtn.addEventListener("click", toggleSfx);
+  musicToggleBtn.addEventListener("click", toggleMusic);
+  gameMusicBtn.addEventListener("click", toggleMusic);
 
   skipIntroBtn.addEventListener("click", enterDashboard);
   replayIntroBtn.addEventListener("click", () => {
-    if (state.soundOn) getAudio();
+    if (state.sfxOn || state.musicOn) getAudio();
     runIntroSequence();
   });
 
@@ -2108,8 +2189,9 @@
   document.addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
 
   document.addEventListener("pointerdown", () => {
-    if (state.soundOn && audioCtx && audioCtx.state === "suspended") {
-      audioCtx.resume().catch(() => {});
+    if (state.sfxOn || state.musicOn) {
+      getAudio();
+      if (state.musicOn) syncMusicLoop();
     }
   }, { once: true });
 

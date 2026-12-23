@@ -248,6 +248,11 @@ body.reduced-motion *::after {
   background: rgba(255, 255, 255, 0.08);
 }
 
+.ghost-btn.is-off {
+  opacity: 0.52;
+  color: var(--text-dim);
+}
+
 .ghost-btn--danger {
   color: #fca5a5;
   border-color: rgba(248, 113, 113, 0.3);
@@ -343,8 +348,8 @@ body.reduced-motion *::after {
 /* Action Buttons */
 .action-grid {
   display: grid;
-  grid-template-columns: 1.4fr repeat(4, 1fr);
-  gap: 12px;
+  grid-template-columns: 1.3fr repeat(5, 1fr);
+  gap: 10px;
 }
 
 .action-btn {
