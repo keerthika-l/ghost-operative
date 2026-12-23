@@ -700,6 +700,11 @@ body.reduced-motion *::after {
   color: var(--text-muted);
 }
 
+.energy-value {
+  min-width: 34px;
+  text-align: right;
+}
+
 .energy-track {
   width: 82px;
   height: 7px;
@@ -712,6 +717,22 @@ body.reduced-motion *::after {
   height: 100%;
   background: linear-gradient(90deg, #38bdf8, #7ce8ff);
   border-radius: inherit;
+  transition: background 0.15s ease;
+}
+
+.energy-meter.is-low .energy-fill {
+  background: linear-gradient(90deg, #ef4444, #f59e0b);
+}
+
+.energy-meter.is-low .energy-value,
+.energy-meter.is-low .energy-label {
+  color: #fbbf24;
+  animation: pulseWarn 0.55s ease-in-out infinite alternate;
+}
+
+@keyframes pulseWarn {
+  from { opacity: 0.65; }
+  to { opacity: 1; }
 }
 
 .game-stage-wrap {

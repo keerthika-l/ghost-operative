@@ -90,6 +90,7 @@
   const objExit = document.getElementById("objExit");
   const cloakStatePill = document.getElementById("cloakStatePill");
   const cloakStateText = document.getElementById("cloakStateText");
+  const energyMeter = document.querySelector(".energy-meter");
   const energyFill = document.getElementById("energyFill");
   const energyValue = document.getElementById("energyValue");
   const gameSfxBtn = document.getElementById("gameSfxBtn");
@@ -549,6 +550,7 @@
       ghostMode: false,
       ghostBlend: 0,
       energy: 100,
+      warnedLowCloak: false,
       trail: [],
       switches: levelDef.switches.map((s) => ({ ...s, active: false })),
       items: levelDef.items.map((it) => ({ ...it, collected: false })),
@@ -637,8 +639,11 @@
     toggleCloakBtn.textContent = sim.ghostMode ? "Ghost Mode: ON (G)" : "Ghost Mode: OFF (G)";
 
     const pct = Math.round(sim.energy);
+    const secLeft = Math.max(0, sim.energy / levelDef.drainRate);
+    const isLow = sim.ghostMode && secLeft <= 2.5;
     energyFill.style.width = `${pct}%`;
-    energyValue.textContent = `${pct}%`;
+    energyValue.textContent = `${secLeft.toFixed(1)}s`;
+    if (energyMeter) energyMeter.classList.toggle("is-low", isLow);
   }
 
   function toggleGhost() {
@@ -650,6 +655,7 @@
         return;
       }
       sim.ghostMode = true;
+      sim.warnedLowCloak = false;
       if (sim.training) sim.training.cloakOn = true;
       gameFeedback.textContent = "Invisible (transparent blue glow)! Avoid hazards, turn OFF to interact.";
       playTone(540, 260, 0.18, "sine", 0.05);
@@ -871,16 +877,24 @@
       if (sim.trail[i].life <= 0) sim.trail.splice(i, 1);
     }
 
-    // Energy drain / recharge
+    // Energy drain / recharge + low-cloak warning before expiration
     if (sim.ghostMode) {
       sim.energy = Math.max(0, sim.energy - levelDef.drainRate * dt);
+      const secLeft = sim.energy / levelDef.drainRate;
+      if (secLeft <= 2.5 && !sim.warnedLowCloak) {
+        sim.warnedLowCloak = true;
+        gameFeedback.textContent = `Cloak running low (${secLeft.toFixed(1)}s left) — find cover or become visible!`;
+        playTone(620, 440, 0.14, "triangle", 0.05);
+      }
       if (sim.energy <= 0) {
         sim.ghostMode = false;
+        sim.warnedLowCloak = false;
         playTone(260, 440, 0.14, "sine", 0.04);
         gameFeedback.textContent = "Cloak energy depleted — you are visible again!";
       }
     } else {
       sim.energy = Math.min(100, sim.energy + levelDef.rechargeRate * dt);
+      if (sim.energy > 35) sim.warnedLowCloak = false;
     }
 
     const px = p.x + p.w / 2;
@@ -1451,21 +1465,35 @@
     ctx.ellipse(vx + (f === 1 ? 6 : 3.2), headY - 1.8, 2.2, 1.1, -0.35, 0, Math.PI * 2);
     ctx.fill();
 
-    // Animated Ghost Mode holographic scanline & outer ring
+    // Animated Ghost Mode holographic scanline, outer ring & low-time warning
     if (blend > 0.08) {
+      const secLeft = Math.max(0, sim.energy / levelDef.drainRate);
+      const lowWarn = sim.ghostMode && secLeft <= 2.5;
       const scanY = -p.h + ((sim.time * 48) % p.h);
-      ctx.strokeStyle = `rgba(186, 230, 253, ${(0.65 * blend).toFixed(2)})`;
+      ctx.strokeStyle = lowWarn
+        ? `rgba(251, 191, 36, ${(0.8 * blend).toFixed(2)})`
+        : `rgba(186, 230, 253, ${(0.65 * blend).toFixed(2)})`;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(-13, scanY);
       ctx.lineTo(13, scanY);
       ctx.stroke();
 
-      ctx.strokeStyle = `rgba(125, 211, 252, ${(0.55 * blend).toFixed(2)})`;
-      ctx.lineWidth = 1.3;
+      ctx.strokeStyle = lowWarn
+        ? `rgba(248, 113, 113, ${(0.75 * blend).toFixed(2)})`
+        : `rgba(125, 211, 252, ${(0.55 * blend).toFixed(2)})`;
+      ctx.lineWidth = lowWarn ? 2.0 : 1.3;
       ctx.beginPath();
-      ctx.arc(0, -p.h / 2, Math.max(21, p.h / 2 + 5) + Math.sin(sim.time * 5) * 1.5, 0, Math.PI * 2);
+      ctx.arc(0, -p.h / 2, Math.max(21, p.h / 2 + 5) + Math.sin(sim.time * (lowWarn ? 14 : 5)) * 1.6, 0, Math.PI * 2);
       ctx.stroke();
+
+      if (sim.ghostMode) {
+        ctx.globalAlpha = 0.95;
+        ctx.font = "600 10px 'JetBrains Mono', monospace";
+        ctx.textAlign = "center";
+        ctx.fillStyle = lowWarn ? "#fbbf24" : "#7dd3fc";
+        ctx.fillText(lowWarn ? `CLOAK ${secLeft.toFixed(1)}s!` : `${secLeft.toFixed(1)}s`, 0, -p.h - 12);
+      }
     }
 
     ctx.restore();
