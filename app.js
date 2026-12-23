@@ -1805,6 +1805,61 @@
       ctx.restore();
     }
 
+    // Level 7 Command Station final escape objective card & signposts
+    if (levelDef.id === 7) {
+      const s1 = sim.switches[0] && sim.switches[0].active;
+      const s2 = sim.switches[1] && sim.switches[1].active;
+      const s3 = sim.switches[2] && sim.switches[2].active;
+      const swCount = [s1, s2, s3].filter(Boolean).length;
+      const allSw = swCount === 3;
+      const hasKey = sim.items[0] && sim.items[0].collected;
+      const ready = allSw && hasKey;
+
+      ctx.save();
+      ctx.font = "600 9.5px 'JetBrains Mono', monospace";
+      ctx.textAlign = "center";
+      ctx.fillStyle = s1 ? "rgba(52, 211, 153, 0.9)" : "rgba(248, 113, 113, 0.88)";
+      ctx.fillText(s1 ? "REACTOR A ✓" : "REACTOR A [E]", 245, 140);
+      ctx.fillStyle = s2 ? "rgba(52, 211, 153, 0.9)" : "rgba(248, 113, 113, 0.88)";
+      ctx.fillText(s2 ? "REACTOR B ✓" : "REACTOR B [E]", 470, 499);
+      ctx.fillStyle = s3 ? "rgba(52, 211, 153, 0.9)" : "rgba(248, 113, 113, 0.88)";
+      ctx.fillText(s3 ? "OVERRIDE ✓" : "OVERRIDE [E]", 786, 310);
+      ctx.fillStyle = hasKey ? "rgba(52, 211, 153, 0.9)" : "rgba(124, 232, 255, 0.9)";
+      ctx.fillText(hasKey ? "KEY ✓" : "ESCAPE KEY [E]", 470, 216);
+      ctx.fillStyle = "rgba(245, 158, 11, 0.78)";
+      ctx.fillText("TIMED GATE", 839, 58);
+      ctx.fillStyle = ready ? "rgba(52, 211, 153, 0.95)" : "rgba(248, 113, 113, 0.82)";
+      ctx.fillText(ready ? "ESCAPE POD →" : "POD LOCKED", 906, 86);
+
+      const boxX = 18;
+      const boxY = 18;
+      const steps = [
+        { label: `Activate switches (${swCount}/3)`, done: allSw },
+        { label: "Collect Escape Key (E)", done: hasKey },
+        { label: "Reach Extraction Pod", done: false }
+      ];
+      ctx.fillStyle = "rgba(19, 7, 11, 0.84)";
+      ctx.strokeStyle = "rgba(248, 113, 113, 0.45)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(boxX, boxY, 248, 86, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = "left";
+      ctx.font = "600 9.5px 'JetBrains Mono', monospace";
+      ctx.fillStyle = "#f87171";
+      ctx.fillText("COMMAND STATION — FINAL ESCAPE", boxX + 12, boxY + 18);
+
+      ctx.font = "500 11.5px 'Inter', system-ui, sans-serif";
+      steps.forEach((st, idx) => {
+        const sy = boxY + 38 + idx * 19;
+        ctx.fillStyle = st.done ? "#34d399" : "rgba(241, 245, 249, 0.84)";
+        ctx.fillText((st.done ? "✓  " : "○  ") + st.label, boxX + 12, sy);
+      });
+      ctx.restore();
+    }
+
     // Level 1 Training Deck subtle floor guides & compact practice checklist
     if (levelDef.id === 1 && sim.training) {
       ctx.save();
