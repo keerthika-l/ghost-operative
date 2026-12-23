@@ -547,7 +547,9 @@
         walkPhase: 0
       },
       ghostMode: false,
+      ghostBlend: 0,
       energy: 100,
+      trail: [],
       switches: levelDef.switches.map((s) => ({ ...s, active: false })),
       items: levelDef.items.map((it) => ({ ...it, collected: false })),
       lasers: levelDef.lasers.map((ls) => ({ ...ls, curX: ls.x, active: true })),
@@ -856,6 +858,18 @@
     }
 
     p.y = Math.max(20, Math.min(CH - p.h, p.y));
+
+    // Smooth Ghost Mode transition blend & subtle motion trail
+    const targetBlend = sim.ghostMode ? 1 : 0;
+    sim.ghostBlend += (targetBlend - sim.ghostBlend) * Math.min(1, dt * 10);
+    if ((sim.ghostMode || p.running) && Math.abs(p.vx) > 40 && Math.floor(sim.time * 30) !== Math.floor((sim.time - dt) * 30)) {
+      sim.trail.push({ x: p.x + p.w / 2, y: p.y + p.h, h: p.h, f: p.facing, life: 0.24, maxLife: 0.24, ghost: sim.ghostMode });
+      if (sim.trail.length > 8) sim.trail.shift();
+    }
+    for (let i = sim.trail.length - 1; i >= 0; i--) {
+      sim.trail[i].life -= dt;
+      if (sim.trail[i].life <= 0) sim.trail.splice(i, 1);
+    }
 
     // Energy drain / recharge
     if (sim.ghostMode) {
@@ -1207,62 +1221,131 @@
   }
 
   function drawAstronaut(p, isGhost) {
-    ctx.save();
+    const blend = sim.ghostBlend !== undefined ? sim.ghostBlend : (isGhost ? 1 : 0);
     const cx = p.x + p.w / 2;
     const baseY = p.y + p.h;
-    const crouch = p.crouching;
     const f = p.facing;
+    const crouch = p.crouching;
+    const airborne = !p.onGround && !p.climbing;
+    const rising = airborne && p.vy < -40;
+    const falling = airborne && p.vy > 40;
     const moving = Math.abs(p.vx) > 8 && p.onGround && !p.climbing;
-    const runBoost = p.running ? 1.45 : 1;
     const phase = p.walkPhase;
-    const legSwing = moving ? Math.sin(phase) * (p.running ? 10 : 6.5) : 0;
-    const armSwing = moving ? -Math.sin(phase) * (p.running ? 8 : 5) : 0;
-    const bob = moving ? Math.abs(Math.cos(phase)) * (p.running ? 2.4 : 1.3) : Math.sin(sim.time * 2.2) * 0.7;
-    const lean = moving ? f * (p.running ? 0.14 : 0.05) : 0;
+    const speedFactor = p.running ? 1.4 : 1;
 
-    // Soft ground contact shadow when near/on a platform
+    // 1. Subtle Ghost Mode / sprint afterimages
+    if (sim.trail && sim.trail.length > 0) {
+      for (const tr of sim.trail) {
+        const a = (tr.life / tr.maxLife) * (tr.ghost ? 0.24 : 0.12);
+        ctx.save();
+        ctx.globalAlpha = a;
+        ctx.fillStyle = tr.ghost ? "#38bdf8" : "#cbd5e1";
+        ctx.beginPath();
+        ctx.roundRect(tr.x - 8, tr.y - tr.h + 10, 16, tr.h - 14, 6);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(tr.x, tr.y - tr.h + 9, 8.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // 2. Ground contact shadow (shrinks softly with height above ground)
+    const groundY = 478;
+    const heightAbove = Math.max(0, groundY - baseY);
     if (p.onGround) {
       ctx.save();
-      ctx.fillStyle = isGhost ? "rgba(56, 189, 248, 0.18)" : "rgba(0, 0, 0, 0.42)";
+      ctx.fillStyle = blend > 0.3 ? "rgba(56, 189, 248, 0.2)" : "rgba(0, 0, 0, 0.44)";
       ctx.beginPath();
-      ctx.ellipse(cx, baseY + 1, crouch ? 15 : 13, 4, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, baseY + 1, crouch ? 16 : 13, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (heightAbove < 140) {
+      const sScale = Math.max(0.25, 1 - heightAbove / 150);
+      ctx.save();
+      ctx.fillStyle = `rgba(0, 0, 0, ${(0.28 * sScale).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(cx, groundY + 1, 13 * sScale, 3.5 * sScale, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
 
-    if (isGhost) {
-      // Semi-transparent blue holographic glow (still easy to read)
-      ctx.globalAlpha = 0.52 + Math.sin(sim.time * 6) * 0.06;
+    ctx.save();
+
+    // Smooth holographic blue glow blend for Ghost Mode
+    const alpha = 1 - blend * 0.46 + (blend > 0.2 ? Math.sin(sim.time * 7) * 0.05 * blend : 0);
+    ctx.globalAlpha = Math.max(0.38, Math.min(1, alpha));
+    if (blend > 0.05) {
       ctx.shadowColor = "#38bdf8";
-      ctx.shadowBlur = 18;
+      ctx.shadowBlur = 18 * blend;
     }
 
-    const suitLight = isGhost ? "#93c5fd" : "#f8fafc";
-    const suitMid = isGhost ? "#60a5fa" : "#cbd5e1";
-    const suitDark = isGhost ? "#2563eb" : "#64748b";
-    const accent = isGhost ? "#e0f2fe" : "#38bdf8";
+    const suitLight = blend > 0.45 ? "#93c5fd" : "#f8fafc";
+    const suitMid = blend > 0.45 ? "#60a5fa" : "#cbd5e1";
+    const suitDark = blend > 0.45 ? "#2563eb" : "#64748b";
+    const accent = blend > 0.45 ? "#e0f2fe" : "#38bdf8";
+
+    // Pose parameters for Walk / Run / Jump / Crouch / Climb
+    const legSwing = moving ? Math.sin(phase) * (p.running ? 11.5 : 7) : 0;
+    const armSwing = moving ? -Math.sin(phase) * (p.running ? 9 : 5.5) : 0;
+    const bob = moving
+      ? Math.abs(Math.cos(phase)) * (p.running ? 2.8 : 1.5)
+      : airborne ? 0 : Math.sin(sim.time * 2.2) * 0.7;
+    const lean = moving
+      ? f * (p.running ? 0.17 : 0.06)
+      : crouch ? f * 0.16
+      : rising ? f * 0.08
+      : falling ? -f * 0.04
+      : 0;
 
     ctx.translate(cx, baseY - bob);
     ctx.rotate(lean);
 
-    const torsoTop = crouch ? -23 : -34;
-    const torsoH = crouch ? 13 : 17;
+    const torsoTop = crouch ? -24 : -35;
+    const torsoH = crouch ? 13 : 18;
     const hipY = torsoTop + torsoH;
     const headY = torsoTop - 7;
 
-    // Back leg
+    // Thruster puff when jumping upward
+    if (rising) {
+      const puff = 7 + Math.sin(sim.time * 32) * 3;
+      ctx.save();
+      ctx.fillStyle = blend > 0.4 ? "rgba(125, 211, 252, 0.7)" : "rgba(56, 189, 248, 0.8)";
+      ctx.beginPath();
+      ctx.moveTo(f === 1 ? -11 : 7, torsoTop + 15);
+      ctx.lineTo(f === 1 ? -8 : 9, torsoTop + 15 + puff);
+      ctx.lineTo(f === 1 ? -5 : 12, torsoTop + 15);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Back arm (for natural two-arm walk/run/jump depth)
+    const backArmEndX = rising ? -f * 8 : falling ? -f * 10 : crouch ? f * 3 : -f * 2 - armSwing * 0.75;
+    const backArmEndY = rising ? torsoTop - 3 : falling ? torsoTop + 2 : crouch ? torsoTop + 13 : torsoTop + 13;
     ctx.strokeStyle = suitMid;
-    ctx.lineWidth = 5.5;
+    ctx.lineWidth = 4.2;
     ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(-f * 1, hipY);
-    ctx.lineTo(-f * 2 - legSwing * 0.65, hipY + (crouch ? 5 : 9));
-    ctx.lineTo(-f * 1 - legSwing, -3);
+    ctx.moveTo(-f * 2, torsoTop + 4);
+    ctx.lineTo(backArmEndX, backArmEndY);
     ctx.stroke();
-    // Back boot
+
+    // Back leg
+    const backKneeX = rising ? f * 4 : falling ? -f * 3 : crouch ? f * 5 : -f * 1 - legSwing * 0.65;
+    const backKneeY = rising ? hipY + 4 : crouch ? hipY + 3 : hipY + 8;
+    const backFootX = rising ? -f * 5 : falling ? -f * 4 : crouch ? -f * 4 : -f * 1 - legSwing;
+    const backFootY = rising ? -9 : falling ? -2 : crouch ? -2 : -3;
+
+    ctx.strokeStyle = suitMid;
+    ctx.lineWidth = 5.5;
+    ctx.beginPath();
+    ctx.moveTo(-f * 1, hipY);
+    ctx.lineTo(backKneeX, backKneeY);
+    ctx.lineTo(backFootX, backFootY);
+    ctx.stroke();
     ctx.fillStyle = suitDark;
     ctx.beginPath();
-    ctx.roundRect(-f * 1 - legSwing - (f === 1 ? 3 : 6), -5, 9, 5, 2);
+    ctx.roundRect(backFootX - (f === 1 ? 3 : 6), backFootY - 2, 9, 5, 2);
     ctx.fill();
 
     // Life-support backpack (PLSS)
@@ -1273,30 +1356,34 @@
     ctx.roundRect(f === 1 ? -13 : 4, torsoTop + 1, 9, crouch ? 11 : 15, 2.5);
     ctx.fill();
     ctx.stroke();
-    // Tiny backpack status LED
-    ctx.fillStyle = isGhost ? "#7dd3fc" : (Math.sin(sim.time * 4) > 0 ? "#34d399" : "#0ea5e9");
+    ctx.fillStyle = blend > 0.4 ? "#7dd3fc" : (Math.sin(sim.time * 4) > 0 ? "#34d399" : "#0ea5e9");
     ctx.fillRect(f === 1 ? -11 : 8, torsoTop + 4, 2.5, 2.5);
 
     // Front leg
+    const frontKneeX = rising ? f * 8 : falling ? f * 5 : crouch ? f * 7 : f * 2 + legSwing * 0.7;
+    const frontKneeY = rising ? hipY + 2 : crouch ? hipY + 2 : hipY + 8;
+    const frontFootX = rising ? f * 2 : falling ? f * 5 : crouch ? f * 4 : f * 1 + legSwing;
+    const frontFootY = rising ? -11 : falling ? -1 : crouch ? -2 : -3;
+
     ctx.strokeStyle = suitLight;
     ctx.lineWidth = 6;
     ctx.beginPath();
     ctx.moveTo(f * 1, hipY);
-    ctx.lineTo(f * 2 + legSwing * 0.7, hipY + (crouch ? 5 : 9));
-    ctx.lineTo(f * 1 + legSwing, -3);
+    ctx.lineTo(frontKneeX, frontKneeY);
+    ctx.lineTo(frontFootX, frontFootY);
     ctx.stroke();
     // Knee pad
     ctx.fillStyle = suitDark;
     ctx.beginPath();
-    ctx.arc(f * 2 + legSwing * 0.65, hipY + (crouch ? 5 : 9), 2.3, 0, Math.PI * 2);
+    ctx.arc(frontKneeX, frontKneeY, 2.3, 0, Math.PI * 2);
     ctx.fill();
-    // Front boot
+    // Boot
     ctx.fillStyle = suitDark;
     ctx.beginPath();
-    ctx.roundRect(f * 1 + legSwing - (f === 1 ? 3 : 6), -5, 9.5, 5, 2);
+    ctx.roundRect(frontFootX - (f === 1 ? 3 : 6), frontFootY - 2, 9.5, 5, 2);
     ctx.fill();
 
-    // Torso (articulated spacesuit chest)
+    // Torso
     ctx.fillStyle = suitLight;
     ctx.strokeStyle = suitMid;
     ctx.lineWidth = 1.2;
@@ -1310,19 +1397,30 @@
     ctx.fillStyle = accent;
     ctx.fillRect(f === 1 ? 1.5 : -4.5, torsoTop + 7, 3, 4);
 
-    // Front arm (reaches forward slightly when climbing or running)
-    const reachY = p.climbing ? torsoTop - 4 + Math.sin(sim.time * 9) * 3 : torsoTop + 12;
+    // Front arm
+    const frontHandX = p.climbing
+      ? f * 6
+      : rising ? f * 10
+      : falling ? f * 11
+      : crouch ? f * 8
+      : f * 6 + armSwing * speedFactor * 0.55;
+    const frontHandY = p.climbing
+      ? torsoTop - 6 + Math.sin(sim.time * 10) * 4
+      : rising ? torsoTop - 5
+      : falling ? torsoTop + 1
+      : crouch ? torsoTop + 11
+      : torsoTop + 13;
+
     ctx.strokeStyle = suitLight;
     ctx.lineWidth = 4.6;
     ctx.beginPath();
     ctx.moveTo(f * 1, torsoTop + 4);
-    ctx.lineTo(f * 4 + armSwing * 0.5, torsoTop + 9);
-    ctx.lineTo(f * 6 + armSwing * runBoost * 0.55, reachY);
+    ctx.lineTo(f * 4 + (moving ? armSwing * 0.35 : 0), torsoTop + 8);
+    ctx.lineTo(frontHandX, frontHandY);
     ctx.stroke();
-    // Glove
     ctx.fillStyle = suitDark;
     ctx.beginPath();
-    ctx.arc(f * 6 + armSwing * runBoost * 0.55, reachY, 2.8, 0, Math.PI * 2);
+    ctx.arc(frontHandX, frontHandY, 2.8, 0, Math.PI * 2);
     ctx.fill();
 
     // Neck ring
@@ -1341,25 +1439,32 @@
     // Reflective helmet visor
     const vx = f === 1 ? -1 : -8.5;
     const visorGrad = ctx.createLinearGradient(vx, headY - 4, vx + 9, headY + 4);
-    visorGrad.addColorStop(0, isGhost ? "#bae6fd" : "#0ea5e9");
-    visorGrad.addColorStop(0.55, isGhost ? "#38bdf8" : "#0c4a6e");
+    visorGrad.addColorStop(0, blend > 0.4 ? "#bae6fd" : "#0ea5e9");
+    visorGrad.addColorStop(0.55, blend > 0.4 ? "#38bdf8" : "#0c4a6e");
     visorGrad.addColorStop(1, "#082f49");
     ctx.fillStyle = visorGrad;
     ctx.beginPath();
     ctx.roundRect(vx, headY - 4.2, 9.5, 7.6, 3.2);
     ctx.fill();
-    // Crisp specular visor highlight
-    ctx.fillStyle = "rgba(255, 255, 255, 0.65)";
+    ctx.fillStyle = "rgba(255, 255, 255, 0.72)";
     ctx.beginPath();
     ctx.ellipse(vx + (f === 1 ? 6 : 3.2), headY - 1.8, 2.2, 1.1, -0.35, 0, Math.PI * 2);
     ctx.fill();
 
-    // Subtle Ghost Mode scanline ring
-    if (isGhost) {
-      ctx.strokeStyle = "rgba(125, 211, 252, 0.55)";
-      ctx.lineWidth = 1.2;
+    // Animated Ghost Mode holographic scanline & outer ring
+    if (blend > 0.08) {
+      const scanY = -p.h + ((sim.time * 48) % p.h);
+      ctx.strokeStyle = `rgba(186, 230, 253, ${(0.65 * blend).toFixed(2)})`;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(0, -p.h / 2, Math.max(20, p.h / 2 + 5), 0, Math.PI * 2);
+      ctx.moveTo(-13, scanY);
+      ctx.lineTo(13, scanY);
+      ctx.stroke();
+
+      ctx.strokeStyle = `rgba(125, 211, 252, ${(0.55 * blend).toFixed(2)})`;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(0, -p.h / 2, Math.max(21, p.h / 2 + 5) + Math.sin(sim.time * 5) * 1.5, 0, Math.PI * 2);
       ctx.stroke();
     }
 
