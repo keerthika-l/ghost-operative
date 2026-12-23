@@ -1748,6 +1748,49 @@
       });
       ctx.restore();
     }
+
+    // Level 3 Asteroid Outpost clear signposts & objective card
+    if (levelDef.id === 3) {
+      const hasKeycard = sim.items.length > 0 && sim.items[0].collected;
+      ctx.save();
+      ctx.font = "600 10px 'JetBrains Mono', monospace";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(248, 113, 113, 0.75)";
+      ctx.fillText("CAM A (SLOW)", 310, 198);
+      ctx.fillText("CAM B (FAST)", 790, 499);
+      ctx.fillStyle = hasKeycard ? "rgba(52, 211, 153, 0.85)" : "rgba(124, 232, 255, 0.85)";
+      ctx.fillText(hasKeycard ? "KEYCARD ✓" : "KEYCARD [E]", 585, 248);
+      ctx.fillStyle = hasKeycard ? "rgba(52, 211, 153, 0.85)" : "rgba(245, 158, 11, 0.75)";
+      ctx.fillText(hasKeycard ? "EXIT OPEN →" : "NEEDS KEYCARD", 805, 256);
+
+      const boxX = 18;
+      const boxY = 18;
+      const steps = [
+        { label: "Avoid 2 cameras (G to cloak)", done: hasKeycard },
+        { label: "Collect Keycard (visible + E)", done: hasKeycard },
+        { label: "Open Exit Airlock", done: false }
+      ];
+      ctx.fillStyle = "rgba(16, 11, 7, 0.8)";
+      ctx.strokeStyle = "rgba(245, 158, 11, 0.38)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(boxX, boxY, 240, 86, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = "left";
+      ctx.font = "600 9.5px 'JetBrains Mono', monospace";
+      ctx.fillStyle = "rgba(245, 158, 11, 0.92)";
+      ctx.fillText("ASTEROID OUTPOST — MEDIUM", boxX + 12, boxY + 18);
+
+      ctx.font = "500 11.5px 'Inter', system-ui, sans-serif";
+      steps.forEach((st, idx) => {
+        const sy = boxY + 38 + idx * 19;
+        ctx.fillStyle = st.done ? "#34d399" : "rgba(241, 245, 249, 0.78)";
+        ctx.fillText((st.done ? "✓  " : "○  ") + st.label, boxX + 12, sy);
+      });
+      ctx.restore();
+    }
   }
 
   function loop(ts) {
