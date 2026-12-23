@@ -1714,6 +1714,50 @@
       ctx.restore();
     }
 
+    // Level 5 Alien Greenhouse objective card & valve signposts
+    if (levelDef.id === 5) {
+      const s1 = sim.switches[0] && sim.switches[0].active;
+      const s2 = sim.switches[1] && sim.switches[1].active;
+      const both = s1 && s2;
+      ctx.save();
+      ctx.font = "600 10px 'JetBrains Mono', monospace";
+      ctx.textAlign = "center";
+      ctx.fillStyle = s1 ? "rgba(52, 211, 153, 0.9)" : "rgba(245, 158, 11, 0.88)";
+      ctx.fillText(s1 ? "VALVE A ✓" : "VALVE A [E]", 180, 160);
+      ctx.fillStyle = s2 ? "rgba(52, 211, 153, 0.9)" : "rgba(245, 158, 11, 0.88)";
+      ctx.fillText(s2 ? "VALVE B ✓" : "VALVE B [E]", 685, 320);
+      ctx.fillStyle = both ? "rgba(52, 211, 153, 0.9)" : "rgba(148, 163, 184, 0.65)";
+      ctx.fillText(both ? "EXIT OPEN →" : "2 SWITCHES", 825, 200);
+
+      const boxX = 18;
+      const boxY = 18;
+      const steps = [
+        { label: "Activate Valve A (visible + E)", done: s1 },
+        { label: "Activate Valve B (visible + E)", done: s2 },
+        { label: "Exit through unlocked Airlock", done: false }
+      ];
+      ctx.fillStyle = "rgba(5, 18, 13, 0.82)";
+      ctx.strokeStyle = "rgba(52, 211, 153, 0.38)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(boxX, boxY, 248, 86, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = "left";
+      ctx.font = "600 9.5px 'JetBrains Mono', monospace";
+      ctx.fillStyle = "#34d399";
+      ctx.fillText("ALIEN GREENHOUSE — HARD", boxX + 12, boxY + 18);
+
+      ctx.font = "500 11.5px 'Inter', system-ui, sans-serif";
+      steps.forEach((st, idx) => {
+        const sy = boxY + 38 + idx * 19;
+        ctx.fillStyle = st.done ? "#34d399" : "rgba(241, 245, 249, 0.82)";
+        ctx.fillText((st.done ? "✓  " : "○  ") + st.label, boxX + 12, sy);
+      });
+      ctx.restore();
+    }
+
     // Level 1 Training Deck subtle floor guides & compact practice checklist
     if (levelDef.id === 1 && sim.training) {
       ctx.save();
