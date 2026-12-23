@@ -1258,21 +1258,102 @@
       ctx.fillRect(-40, 0, CW + 120, 478);
     } else if (t.horizon === "ship") {
       ctx.translate(mx * 0.5, 0);
-      // Bulkhead ribs & recessed windows showing stars
-      for (let x = 40; x < CW + 80; x += 180) {
-        ctx.fillStyle = "rgba(15, 25, 42, 0.65)";
-        ctx.fillRect(x, 0, 22, 478);
-        ctx.fillStyle = "rgba(96, 165, 250, 0.08)";
-        ctx.strokeStyle = "rgba(96, 165, 250, 0.22)";
-        ctx.lineWidth = 2;
-        ctx.fillRect(x + 48, 66, 102, 58);
-        ctx.strokeRect(x + 48, 66, 102, 58);
-      }
-      ctx.strokeStyle = "rgba(96, 165, 250, 0.14)";
-      ctx.lineWidth = 4;
+
+      // Slow-drifting distant starship visible outside the viewports
+      const shipX = ((time * 16) % (CW + 260)) - 130;
+      const shipY = 92;
+      ctx.save();
+      ctx.translate(shipX, shipY);
+      // Ion engine glow plume
+      const eng = ctx.createLinearGradient(-46, 0, -16, 0);
+      eng.addColorStop(0, "rgba(56, 189, 248, 0)");
+      eng.addColorStop(1, "rgba(125, 211, 252, 0.72)");
+      ctx.fillStyle = eng;
       ctx.beginPath();
-      ctx.moveTo(0, 415); ctx.lineTo(CW + 80, 415);
+      ctx.moveTo(-18, -5); ctx.lineTo(-48, 0); ctx.lineTo(-18, 5); ctx.closePath(); ctx.fill();
+      // Hull body & panel shading
+      ctx.fillStyle = "#334155";
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-20, -8); ctx.lineTo(20, -7); ctx.lineTo(34, 1); ctx.lineTo(18, 9); ctx.lineTo(-20, 8); ctx.closePath();
+      ctx.fill();
       ctx.stroke();
+      // Fin & comms antenna
+      ctx.fillStyle = "#475569";
+      ctx.beginPath();
+      ctx.moveTo(-14, -8); ctx.lineTo(-22, -16); ctx.lineTo(-4, -8); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.7)";
+      ctx.beginPath(); ctx.moveTo(8, -7); ctx.lineTo(12, -16); ctx.stroke();
+      ctx.fillStyle = Math.sin(time * 5) > 0 ? "#ef4444" : "#7f1d1d";
+      ctx.beginPath(); ctx.arc(12, -16, 1.8, 0, Math.PI * 2); ctx.fill();
+      // Lit cockpit & hull windows
+      ctx.fillStyle = "#7dd3fc";
+      ctx.fillRect(14, -3, 7, 3);
+      ctx.fillStyle = "rgba(253, 230, 138, 0.85)";
+      ctx.fillRect(-10, -2, 3, 2);
+      ctx.fillRect(-4, -2, 3, 2);
+      ctx.fillRect(2, -2, 3, 2);
+      ctx.restore();
+
+      // Detailed metallic bulkhead panels, rivets, overhead lights & viewports
+      for (let x = 20; x < CW + 80; x += 180) {
+        // Vertical steel rib column with drop shadow
+        ctx.fillStyle = "rgba(4, 8, 16, 0.55)";
+        ctx.fillRect(x + 24, 0, 10, 478);
+        const ribGrad = ctx.createLinearGradient(x, 0, x + 26, 0);
+        ribGrad.addColorStop(0, "#1e293b");
+        ribGrad.addColorStop(0.5, "#334155");
+        ribGrad.addColorStop(1, "#0f172a");
+        ctx.fillStyle = ribGrad;
+        ctx.fillRect(x, 0, 26, 478);
+        // Panel seam lines & rivets
+        ctx.fillStyle = "rgba(148, 163, 184, 0.25)";
+        for (let ry = 28; ry < 460; ry += 64) {
+          ctx.fillRect(x + 5, ry, 2, 2);
+          ctx.fillRect(x + 19, ry, 2, 2);
+        }
+
+        // Recessed armored viewport with diagonal glass sheen
+        ctx.fillStyle = "rgba(96, 165, 250, 0.05)";
+        ctx.strokeStyle = "rgba(100, 116, 139, 0.45)";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(x + 48, 62, 108, 64, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = "rgba(186, 230, 253, 0.14)";
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(x + 62, 118); ctx.lineTo(x + 92, 70);
+        ctx.stroke();
+
+        // Overhead hull light strip + soft downward cone
+        ctx.fillStyle = "#334155";
+        ctx.fillRect(x + 76, 14, 52, 6);
+        ctx.fillStyle = "rgba(125, 211, 252, 0.65)";
+        ctx.fillRect(x + 82, 18, 40, 2.5);
+        const lCone = ctx.createLinearGradient(x + 102, 20, x + 102, 150);
+        lCone.addColorStop(0, "rgba(125, 211, 252, 0.1)");
+        lCone.addColorStop(1, "rgba(125, 211, 252, 0)");
+        ctx.fillStyle = lCone;
+        ctx.beginPath();
+        ctx.moveTo(x + 80, 20); ctx.lineTo(x + 124, 20);
+        ctx.lineTo(x + 150, 150); ctx.lineTo(x + 54, 150);
+        ctx.closePath(); ctx.fill();
+      }
+      // Horizontal cable conduit pipes & antenna node
+      ctx.strokeStyle = "rgba(71, 85, 105, 0.55)";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(0, 412); ctx.lineTo(CW + 80, 412);
+      ctx.moveTo(0, 424); ctx.lineTo(CW + 80, 424);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(642, 412); ctx.lineTo(642, 378); ctx.stroke();
+      ctx.fillStyle = Math.sin(time * 4) > 0 ? "#38bdf8" : "#0c4a6e";
+      ctx.beginPath(); ctx.arc(642, 376, 2.6, 0, Math.PI * 2); ctx.fill();
     } else if (t.horizon === "asteroid") {
       ctx.translate(mx * 0.6, 0);
       // Jagged rock silhouettes & glowing amber ore veins
@@ -1813,12 +1894,13 @@
       ctx.restore();
     }
 
-    // Detailed Security Cameras with soft scanning beam + warning light
+    // Detailed Realistic 2D CCTV Cameras with bracket, metal body, glass lens, warning LED & soft scanning beam
     for (const c of sim.cameras) {
       ctx.save();
+      // Multi-stop soft scanning beam
       const bGrad = ctx.createRadialGradient(c.x, c.y, 4, c.x, c.y, c.range);
-      bGrad.addColorStop(0, "rgba(248, 113, 113, 0.34)");
-      bGrad.addColorStop(0.7, "rgba(248, 113, 113, 0.14)");
+      bGrad.addColorStop(0, "rgba(248, 113, 113, 0.36)");
+      bGrad.addColorStop(0.65, "rgba(248, 113, 113, 0.15)");
       bGrad.addColorStop(1, "rgba(248, 113, 113, 0)");
       ctx.beginPath();
       ctx.moveTo(c.x, c.y);
@@ -1827,20 +1909,84 @@
       ctx.fillStyle = bGrad;
       ctx.fill();
 
-      // Bracket + angled camera housing
-      ctx.translate(c.x, c.y);
-      ctx.rotate(c.curAngle);
-      ctx.fillStyle = "#334155";
-      ctx.strokeStyle = "#94a3b8";
-      ctx.lineWidth = 1.4;
+      // Subtle dashed scan edge lines for clear hazard readability
+      ctx.strokeStyle = "rgba(248, 113, 113, 0.36)";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 5]);
       ctx.beginPath();
-      ctx.roundRect(-8, -6, 18, 12, 2.5);
+      ctx.moveTo(c.x, c.y);
+      ctx.lineTo(c.x + Math.cos(c.curAngle - 0.28) * c.range, c.y + Math.sin(c.curAngle - 0.28) * c.range);
+      ctx.moveTo(c.x, c.y);
+      ctx.lineTo(c.x + Math.cos(c.curAngle + 0.28) * c.range, c.y + Math.sin(c.curAngle + 0.28) * c.range);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Mounting plate & pivot arm (fixed against wall/ceiling/floor)
+      const isFloor = c.mount === "floor";
+      ctx.fillStyle = "#1e293b";
+      ctx.strokeStyle = "#64748b";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(c.x - 9, isFloor ? c.y - 2 : c.y - 12, 18, 6, 1.5);
       ctx.fill();
       ctx.stroke();
-      // Glowing lens & warning LED
-      ctx.fillStyle = Math.sin(sim.time * 5) > 0 ? "#ef4444" : "#991b1b";
+      // Pivot neck bolt
+      ctx.fillStyle = "#475569";
+      ctx.fillRect(c.x - 2.5, isFloor ? c.y - 6 : c.y - 6, 5, 8);
+
+      // Angled CCTV cylindrical housing
+      ctx.translate(c.x, c.y);
+      ctx.rotate(c.curAngle);
+      // Soft drop shadow
+      ctx.fillStyle = "rgba(0, 0, 0, 0.4)";
       ctx.beginPath();
-      ctx.arc(8, 0, 3, 0, Math.PI * 2);
+      ctx.roundRect(-8, -4.5, 21, 13, 3);
+      ctx.fill();
+      // Shaded metallic housing
+      const camGrad = ctx.createLinearGradient(0, -7, 0, 7);
+      camGrad.addColorStop(0, "#cbd5e1");
+      camGrad.addColorStop(0.45, "#475569");
+      camGrad.addColorStop(1, "#1e293b");
+      ctx.fillStyle = camGrad;
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.roundRect(-9, -6.5, 19, 13, 2.5);
+      ctx.fill();
+      ctx.stroke();
+      // Protective top sun/glare hood
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(6, -7.5, 7, 3);
+      // Panel seam & side vents
+      ctx.fillStyle = "rgba(15, 23, 42, 0.65)";
+      ctx.fillRect(-5, -4, 1.5, 8);
+      ctx.fillRect(-2, -4, 1.5, 8);
+
+      // Multi-ring glass lens barrel
+      ctx.fillStyle = "#0f172a";
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(10.5, 0, 4.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Active red recording sensor core + tiny glass highlight
+      const ledOn = Math.sin(sim.time * 5.5) > -0.2;
+      ctx.fillStyle = ledOn ? "#ef4444" : "#7f1d1d";
+      ctx.shadowColor = ledOn ? "#ef4444" : "transparent";
+      ctx.shadowBlur = ledOn ? 8 : 0;
+      ctx.beginPath();
+      ctx.arc(10.5, 0, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.75)";
+      ctx.beginPath();
+      ctx.arc(9.5, -1.2, 0.9, 0, Math.PI * 2);
+      ctx.fill();
+      // Body status LED
+      ctx.fillStyle = ledOn ? "#f87171" : "#450a0a";
+      ctx.beginPath();
+      ctx.arc(3, -3.5, 1.3, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -2293,7 +2439,7 @@
       ctx.font = "600 10px 'JetBrains Mono', monospace";
       ctx.textAlign = "center";
       ctx.fillStyle = "rgba(248, 113, 113, 0.75)";
-      ctx.fillText("CAM A (SLOW)", 310, 198);
+      ctx.fillText("CAM A (SLOW)", 310, 189);
       ctx.fillText("CAM B (FAST)", 790, 499);
       ctx.fillStyle = hasKeycard ? "rgba(52, 211, 153, 0.85)" : "rgba(124, 232, 255, 0.85)";
       ctx.fillText(hasKeycard ? "KEYCARD ✓" : "KEYCARD [E]", 585, 248);
