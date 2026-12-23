@@ -1758,6 +1758,53 @@
       ctx.restore();
     }
 
+    // Level 6 Cargo Bay objective card & signposts
+    if (levelDef.id === 6) {
+      const s1 = sim.switches[0] && sim.switches[0].active;
+      const i1 = sim.items[0] && sim.items[0].collected;
+      const ready = s1 && i1;
+      ctx.save();
+      ctx.font = "600 10px 'JetBrains Mono', monospace";
+      ctx.textAlign = "center";
+      ctx.fillStyle = s1 ? "rgba(52, 211, 153, 0.9)" : "rgba(251, 146, 60, 0.9)";
+      ctx.fillText(s1 ? "CRANE LOCK ✓" : "CRANE LOCK [E]", 255, 270);
+      ctx.fillStyle = i1 ? "rgba(52, 211, 153, 0.9)" : "rgba(124, 232, 255, 0.9)";
+      ctx.fillText(i1 ? "MANIFEST ✓" : "MANIFEST [E]", 860, 424);
+      ctx.fillStyle = "rgba(245, 158, 11, 0.78)";
+      ctx.fillText("TIMED GATE", 728, 360);
+      ctx.fillText("TIMED GATE", 738, 80);
+      ctx.fillStyle = ready ? "rgba(52, 211, 153, 0.9)" : "rgba(251, 146, 60, 0.78)";
+      ctx.fillText(ready ? "EXIT OPEN →" : "LOCKED", 830, 174);
+
+      const boxX = 18;
+      const boxY = 18;
+      const steps = [
+        { label: "Activate Crane Lock (E)", done: s1 },
+        { label: "Collect Manifest (E)", done: i1 },
+        { label: "Time airlocks & escape", done: false }
+      ];
+      ctx.fillStyle = "rgba(12, 13, 18, 0.84)";
+      ctx.strokeStyle = "rgba(251, 146, 60, 0.42)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(boxX, boxY, 238, 86, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = "left";
+      ctx.font = "600 9.5px 'JetBrains Mono', monospace";
+      ctx.fillStyle = "#fb923c";
+      ctx.fillText("CARGO BAY — TIGHT CLOAK", boxX + 12, boxY + 18);
+
+      ctx.font = "500 11.5px 'Inter', system-ui, sans-serif";
+      steps.forEach((st, idx) => {
+        const sy = boxY + 38 + idx * 19;
+        ctx.fillStyle = st.done ? "#34d399" : "rgba(241, 245, 249, 0.82)";
+        ctx.fillText((st.done ? "✓  " : "○  ") + st.label, boxX + 12, sy);
+      });
+      ctx.restore();
+    }
+
     // Level 1 Training Deck subtle floor guides & compact practice checklist
     if (levelDef.id === 1 && sim.training) {
       ctx.save();
