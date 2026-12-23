@@ -483,7 +483,8 @@
         walked: false,
         cloakOn: false,
         cloakOff: false,
-        cameraWarn: 0
+        cameraWarn: 0,
+        crossedLaser: false
       },
       stars: Array.from({ length: 54 }, (_, i) => ({
         x: (i * 197) % CW,
@@ -692,6 +693,9 @@
     p.x = Math.max(8, Math.min(CW - p.w - 8, p.x + p.vx * dt));
     if (Math.abs(p.vx) > 10 && sim.training) {
       sim.training.walked = true;
+    }
+    if (levelDef.id === 2 && sim.training && p.x > 395) {
+      sim.training.crossedLaser = true;
     }
     if (sim.training && sim.training.cameraWarn > 0) {
       sim.training.cameraWarn = Math.max(0, sim.training.cameraWarn - dt);
@@ -1696,6 +1700,52 @@
         ctx.textAlign = "center";
         ctx.fillText("DETECTED — PRESS G FOR GHOST MODE", CW / 2, 40);
       }
+      ctx.restore();
+    }
+
+    // Level 2 Moon Base clear floor signposts & compact objective card
+    if (levelDef.id === 2 && sim.training) {
+      const switchDone = sim.switches.length > 0 && sim.switches[0].active;
+      ctx.save();
+      ctx.font = "600 10px 'JetBrains Mono', monospace";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(148, 163, 184, 0.72)";
+      ctx.fillText("START", 96, 499);
+      ctx.fillStyle = "rgba(248, 113, 113, 0.78)";
+      ctx.fillText("SLOW LASER", 370, 499);
+      ctx.fillStyle = "rgba(52, 211, 153, 0.8)";
+      ctx.fillText("SAFE SPOT", 468, 499);
+      ctx.fillStyle = switchDone ? "rgba(52, 211, 153, 0.8)" : "rgba(245, 158, 11, 0.8)";
+      ctx.fillText(switchDone ? "SWITCH ON" : "SWITCH [E]", 560, 428);
+      ctx.fillStyle = "rgba(52, 211, 153, 0.75)";
+      ctx.fillText("EXIT →", 825, 355);
+
+      const boxX = 18;
+      const boxY = 18;
+      const steps = [
+        { label: "Cross slow laser (G or wait)", done: sim.training.crossedLaser },
+        { label: "Become visible & press E", done: switchDone },
+        { label: "Enter the open airlock", done: false }
+      ];
+      ctx.fillStyle = "rgba(6, 12, 22, 0.78)";
+      ctx.strokeStyle = "rgba(52, 211, 153, 0.3)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(boxX, boxY, 232, 86, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = "left";
+      ctx.font = "600 9.5px 'JetBrains Mono', monospace";
+      ctx.fillStyle = "rgba(52, 211, 153, 0.9)";
+      ctx.fillText("MOON BASE — TAKE YOUR TIME", boxX + 12, boxY + 18);
+
+      ctx.font = "500 11.5px 'Inter', system-ui, sans-serif";
+      steps.forEach((st, idx) => {
+        const sy = boxY + 38 + idx * 19;
+        ctx.fillStyle = st.done ? "#34d399" : "rgba(241, 245, 249, 0.78)";
+        ctx.fillText((st.done ? "✓  " : "○  ") + st.label, boxX + 12, sy);
+      });
       ctx.restore();
     }
   }
