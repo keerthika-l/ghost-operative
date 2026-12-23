@@ -1,52 +1,89 @@
 (() => {
-  const SOUND_KEY = "ghost_operative_sound_on";
+  const STORAGE_KEY = "ghost_operative_state_v1";
 
-  const OPERATIONS = [
+  const LEVELS = [
     {
-      code: "OP-041",
-      title: "Nightfall Relay",
-      region: "Northern Corridor",
-      lead: "SPECTRE-2",
-      window: "02:40 UTC",
-      priority: "HIGH",
-      status: "active",
-      summary:
-        "Silent intercept across coastal relay node. Maintain zero RF footprint until extraction window opens."
+      id: 1,
+      code: "LEVEL 01",
+      title: "Silent Entry",
+      desc: "Slip past the perimeter sensor grid without tripping an alert."
     },
     {
-      code: "OP-044",
-      title: "Glass Meridian",
-      region: "Sector 07",
-      lead: "CIPHER-9",
-      window: "04:15 UTC",
-      priority: "CRITICAL",
-      status: "active",
-      summary:
-        "Verify compromised uplink credentials and rotate distributed node keys across eastern relay cluster."
+      id: 2,
+      code: "LEVEL 02",
+      title: "Blind Spot",
+      desc: "Time your movement between overlapping camera sweeps."
     },
     {
-      code: "OP-049",
-      title: "Quiet Harbor",
-      region: "West Dock",
-      lead: "VANGUARD-1",
-      window: "06:00 UTC",
-      priority: "MODERATE",
-      status: "standby",
-      summary:
-        "Hold perimeter surveillance and await encrypted green-light burst before initiating courier handoff."
+      id: 3,
+      code: "LEVEL 03",
+      title: "Relay Breach",
+      desc: "Intercept the coastal relay node and extract the cipher key."
     },
     {
-      code: "OP-052",
-      title: "Cold Echo",
-      region: "Alpine Grid",
-      lead: "WRAITH-4",
-      window: "09:30 UTC",
-      priority: "MODERATE",
-      status: "active",
-      summary:
-        "Monitor low-band telemetry drift and archive anomalous packet signatures for analyst review."
+      id: 4,
+      code: "LEVEL 04",
+      title: "Glass Corridor",
+      desc: "Cross the atrium undetected during the guard rotation window."
+    },
+    {
+      id: 5,
+      code: "LEVEL 05",
+      title: "Night Extraction",
+      desc: "Disable the rooftop beacon and reach the extraction point."
+    },
+    {
+      id: 6,
+      code: "LEVEL 06",
+      title: "Zero Trace",
+      desc: "Purge the server logs and vanish before lockdown completes."
     }
   ];
+
+  const ALL_GAMES = [
+    { name: "Ghost Operative", desc: "Stealth infiltration & tactical missions", tag: "CURRENT" },
+    { name: "Cipher Breaker", desc: "Timed pattern & code decryption", tag: "SOON" },
+    { name: "Signal Zero", desc: "Covert radio routing puzzle", tag: "SOON" }
+  ];
+
+  const DEFAULT_STATE = {
+    soundOn: true,
+    difficulty: "Normal",
+    reducedMotion: false,
+    // Pre-mark first two levels so completed green ticks are immediately visible
+    completedLevels: [1, 2]
+  };
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return { ...DEFAULT_STATE };
+      const parsed = JSON.parse(raw);
+      return {
+        soundOn: typeof parsed.soundOn === "boolean" ? parsed.soundOn : true,
+        difficulty: parsed.difficulty || "Normal",
+        reducedMotion: Boolean(parsed.reducedMotion),
+        completedLevels: Array.isArray(parsed.completedLevels)
+          ? parsed.completedLevels
+          : [...DEFAULT_STATE.completedLevels]
+      };
+    } catch {
+      return { ...DEFAULT_STATE };
+    }
+  }
+
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  let state = loadState();
+  let introTimers = [];
+  let inIntro = true;
+  let audioCtx = null;
 
   // Elements
   const body = document.body;
@@ -56,78 +93,45 @@
   const skipIntroBtn = document.getElementById("skipIntro");
   const replayIntroBtn = document.getElementById("replayIntro");
   const dashboard = document.getElementById("dashboard");
-  const soundToggle = document.getElementById("soundToggle");
-  const soundLabel = soundToggle.querySelector(".sound-label");
 
-  const utcClock = document.getElementById("utcClock");
-  const signalValue = document.getElementById("signalValue");
-  const signalFill = document.getElementById("signalFill");
-  const opsList = document.getElementById("opsList");
-  const filterTabs = Array.from(document.querySelectorAll(".filter-tab"));
+  const completedCountEl = document.getElementById("completedCount");
+  const totalCountEl = document.getElementById("totalCount");
+  const progressPercentEl = document.getElementById("progressPercent");
+  const progressTrackEl = document.getElementById("progressTrack");
+  const progressFillEl = document.getElementById("progressFill");
+  const progressHintEl = document.getElementById("progressHint");
+  const levelsGridEl = document.getElementById("levelsGrid");
 
-  const detailCode = document.getElementById("detailCode");
-  const detailTitle = document.getElementById("detailTitle");
-  const detailBadge = document.getElementById("detailBadge");
-  const detailSummary = document.getElementById("detailSummary");
-  const detailRegion = document.getElementById("detailRegion");
-  const detailLead = document.getElementById("detailLead");
-  const detailWindow = document.getElementById("detailWindow");
-  const detailPriority = document.getElementById("detailPriority");
+  const playBtn = document.getElementById("playBtn");
+  const howToPlayBtn = document.getElementById("howToPlayBtn");
+  const settingsBtn = document.getElementById("settingsBtn");
+  const soundToggleBtn = document.getElementById("soundToggle");
+  const soundBtnText = document.getElementById("soundBtnText");
+  const allGamesBtn = document.getElementById("allGamesBtn");
 
-  // State
-  let soundOn = loadSoundPref();
-  let introTimers = [];
-  let inIntro = true;
-  let audioCtx = null;
-  let activeFilter = "all";
-  let selectedCode = OPERATIONS[0].code;
+  const modalBackdrop = document.getElementById("modalBackdrop");
+  const modalTitle = document.getElementById("modalTitle");
+  const modalBody = document.getElementById("modalBody");
+  const modalClose = document.getElementById("modalClose");
 
-  function loadSoundPref() {
-    try {
-      const saved = localStorage.getItem(SOUND_KEY);
-      return saved === null ? true : saved === "true";
-    } catch {
-      return true;
-    }
-  }
-
-  function saveSoundPref(val) {
-    try {
-      localStorage.setItem(SOUND_KEY, String(val));
-    } catch {
-      // ignore storage errors
-    }
-  }
-
-  function updateSoundUI() {
-    soundToggle.setAttribute("aria-pressed", String(soundOn));
-    soundLabel.textContent = soundOn ? "SOUND ON" : "SOUND OFF";
-  }
-
+  // Audio helpers
   function getAudioContext() {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return null;
-    if (!audioCtx) {
-      audioCtx = new Ctx();
-    }
+    if (!audioCtx) audioCtx = new Ctx();
     if (audioCtx.state === "suspended") {
       audioCtx.resume().catch(() => {});
     }
     return audioCtx;
   }
 
-  /**
-   * Plays a soft, minimal electronic intro tone using the Web Audio API.
-   * Respects the sound toggle and fails gracefully if autoplay is blocked.
-   */
   function playIntroSound() {
-    if (!soundOn) return;
+    if (!state.soundOn) return;
     const ctx = getAudioContext();
     if (!ctx) return;
 
     try {
       const now = ctx.currentTime;
-
       const masterGain = ctx.createGain();
       masterGain.gain.setValueAtTime(0.0001, now);
       masterGain.gain.exponentialRampToValueAtTime(0.11, now + 0.55);
@@ -143,9 +147,7 @@
       filter.connect(masterGain);
       masterGain.connect(ctx.destination);
 
-      // Soft harmonic pair: subtle electronic swell
-      const freqs = [196, 293.66, 392];
-      freqs.forEach((freq, idx) => {
+      [196, 293.66, 392].forEach((freq, idx) => {
         const osc = ctx.createOscillator();
         const oscGain = ctx.createGain();
         osc.type = idx === 0 ? "sine" : "triangle";
@@ -161,6 +163,28 @@
     }
   }
 
+  function playClickBlip(freq = 520) {
+    if (!state.soundOn) return;
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    try {
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.04, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.1);
+    } catch {
+      // ignore audio errors
+    }
+  }
+
+  // Phase 1 Intro Sequence
   function clearIntroTimers() {
     introTimers.forEach((id) => clearTimeout(id));
     introTimers = [];
@@ -183,8 +207,8 @@
   function runIntroSequence() {
     clearIntroTimers();
     inIntro = true;
+    closeModal();
 
-    // Reset state to pure black
     body.classList.add("phase-intro");
     dashboard.classList.remove("is-active");
     dashboard.setAttribute("aria-hidden", "true");
@@ -192,7 +216,6 @@
     introTitle.classList.remove("is-visible", "is-fading-out");
     introLine.classList.remove("is-visible", "is-fading-out");
 
-    // 1. Brief pure black start, then fade in title + soft electronic sound
     introTimers.push(
       setTimeout(() => {
         introTitle.classList.add("is-visible");
@@ -201,7 +224,6 @@
       }, 320)
     );
 
-    // 2. After fade-in and brief pause, fade title away
     introTimers.push(
       setTimeout(() => {
         introTitle.classList.add("is-fading-out");
@@ -209,7 +231,6 @@
       }, 3200)
     );
 
-    // 3. Transition to Phase 2: the dashboard
     introTimers.push(
       setTimeout(() => {
         enterDashboard();
@@ -217,105 +238,281 @@
     );
   }
 
-  // Dashboard rendering
-  function renderOperations() {
-    const visible =
-      activeFilter === "all"
-        ? OPERATIONS
-        : OPERATIONS.filter((op) => op.status === activeFilter);
+  // Dashboard Rendering
+  function updateSoundUI() {
+    soundToggleBtn.setAttribute("aria-pressed", String(state.soundOn));
+    soundBtnText.textContent = state.soundOn ? "Sound: On" : "Sound: Off";
+  }
 
-    opsList.innerHTML = "";
-    visible.forEach((op) => {
-      const li = document.createElement("li");
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "ops-item" + (op.code === selectedCode ? " is-selected" : "");
+  function applyMotionPref() {
+    body.classList.toggle("reduced-motion", state.reducedMotion);
+  }
 
-      const badgeClass = op.status === "active" ? "badge--active" : "badge--standby";
-      btn.innerHTML = `
-        <span class="ops-code">${op.code}</span>
-        <span>
-          <span class="ops-name">${op.title}</span>
-          <span class="ops-sub">${op.region} · ${op.lead}</span>
-        </span>
-        <span class="badge ${badgeClass}">${op.status.toUpperCase()}</span>
+  function renderProgress() {
+    const total = LEVELS.length;
+    const completed = LEVELS.filter((lvl) => state.completedLevels.includes(lvl.id)).length;
+    const percent = Math.round((completed / total) * 100);
+
+    completedCountEl.textContent = String(completed);
+    totalCountEl.textContent = String(total);
+    progressPercentEl.textContent = `${percent}%`;
+    progressTrackEl.setAttribute("aria-valuenow", String(percent));
+    progressFillEl.style.width = `${percent}%`;
+
+    const next = LEVELS.find((lvl) => !state.completedLevels.includes(lvl.id));
+    if (next) {
+      progressHintEl.textContent = `Next mission: ${next.code} — ${next.title}`;
+    } else {
+      progressHintEl.textContent = "All missions completed. Operative status: Elite.";
+    }
+  }
+
+  function createTickSVG() {
+    return `
+      <span class="tick-badge" title="Completed" aria-label="Completed">
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <polyline points="3.5 8.5 6.8 11.8 12.8 4.8"></polyline>
+        </svg>
+      </span>
+    `;
+  }
+
+  function renderLevels() {
+    levelsGridEl.innerHTML = "";
+    LEVELS.forEach((lvl) => {
+      const done = state.completedLevels.includes(lvl.id);
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "level-card" + (done ? " is-completed" : "");
+      card.innerHTML = `
+        <div class="level-card-top">
+          <span class="level-num">${lvl.code}</span>
+          ${done ? createTickSVG() : '<span class="pending-dot" aria-hidden="true"></span>'}
+        </div>
+        <div class="level-title">${lvl.title}</div>
+        <p class="level-desc">${lvl.desc}</p>
+        <div class="level-status">${done ? "COMPLETED" : "READY"}</div>
       `;
-
-      btn.addEventListener("click", () => {
-        selectedCode = op.code;
-        updateDetail(op);
-        renderOperations();
+      card.addEventListener("click", () => {
+        playClickBlip(560);
+        openLevelModal(lvl);
       });
-
-      li.appendChild(btn);
-      opsList.appendChild(li);
+      levelsGridEl.appendChild(card);
     });
   }
 
-  function updateDetail(op) {
-    detailCode.textContent = op.code;
-    detailTitle.textContent = op.title;
-    detailSummary.textContent = op.summary;
-    detailRegion.textContent = op.region;
-    detailLead.textContent = op.lead;
-    detailWindow.textContent = op.window;
-    detailPriority.textContent = op.priority;
-
-    detailBadge.textContent = op.status.toUpperCase();
-    detailBadge.className =
-      "badge " + (op.status === "active" ? "badge--active" : "badge--standby");
-  }
-
-  function updateClock() {
-    const now = new Date();
-    const hh = String(now.getUTCHours()).padStart(2, "0");
-    const mm = String(now.getUTCMinutes()).padStart(2, "0");
-    const ss = String(now.getUTCSeconds()).padStart(2, "0");
-    utcClock.textContent = `${hh}:${mm}:${ss} UTC`;
-  }
-
-  function jitterSignal() {
-    const value = (97.2 + Math.random() * 2.4).toFixed(1);
-    signalValue.textContent = `${value}%`;
-    signalFill.style.width = `${value}%`;
-  }
-
-  // Events
-  soundToggle.addEventListener("click", () => {
-    soundOn = !soundOn;
-    saveSoundPref(soundOn);
+  function renderDashboard() {
     updateSoundUI();
-    if (soundOn) {
-      getAudioContext();
+    applyMotionPref();
+    renderProgress();
+    renderLevels();
+  }
+
+  // Modals
+  function openModal(title, contentElOrHtml) {
+    modalTitle.textContent = title;
+    if (typeof contentElOrHtml === "string") {
+      modalBody.innerHTML = contentElOrHtml;
+    } else {
+      modalBody.innerHTML = "";
+      modalBody.appendChild(contentElOrHtml);
     }
+    modalBackdrop.hidden = false;
+  }
+
+  function closeModal() {
+    modalBackdrop.hidden = true;
+    modalBody.innerHTML = "";
+  }
+
+  function openLevelModal(lvl) {
+    const isDone = state.completedLevels.includes(lvl.id);
+    const wrap = document.createElement("div");
+    wrap.style.display = "flex";
+    wrap.style.flexDirection = "column";
+    wrap.style.gap = "14px";
+
+    wrap.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <span class="section-label">${lvl.code} · ${state.difficulty.toUpperCase()}</span>
+        ${isDone ? createTickSVG() : ""}
+      </div>
+      <p>${lvl.desc}</p>
+      <div class="modal-actions">
+        <button type="button" class="ghost-btn" id="modalDismiss">Close</button>
+        <button type="button" class="action-btn action-btn--primary" id="modalToggleDone">
+          ${isDone ? "Mark Incomplete" : "Complete Level"}
+        </button>
+      </div>
+    `;
+
+    wrap.querySelector("#modalDismiss").addEventListener("click", closeModal);
+    wrap.querySelector("#modalToggleDone").addEventListener("click", () => {
+      if (state.completedLevels.includes(lvl.id)) {
+        state.completedLevels = state.completedLevels.filter((id) => id !== lvl.id);
+      } else {
+        state.completedLevels = [...state.completedLevels, lvl.id];
+        playClickBlip(720);
+      }
+      saveState();
+      renderDashboard();
+      closeModal();
+    });
+
+    openModal(lvl.title, wrap);
+  }
+
+  function openHowToPlay() {
+    playClickBlip();
+    openModal(
+      "How to Play",
+      `
+      <ul class="howto-list">
+        <li>
+          <span class="howto-step">01</span>
+          <span>Select <strong>Play</strong> or click any mission card to start your next assignment.</span>
+        </li>
+        <li>
+          <span class="howto-step">02</span>
+          <span>Complete objectives cleanly to unlock the next level and earn a <strong>green tick</strong>.</span>
+        </li>
+        <li>
+          <span class="howto-step">03</span>
+          <span>Track overall completion in the <strong>Player Progress</strong> bar at the top of the dashboard.</span>
+        </li>
+        <li>
+          <span class="howto-step">04</span>
+          <span>Use <strong>Sound</strong> or <strong>Settings</strong> anytime to adjust audio, difficulty, and motion.</span>
+        </li>
+      </ul>
+      `
+    );
+  }
+
+  function openSettings() {
+    playClickBlip();
+    const wrap = document.createElement("div");
+    wrap.style.display = "flex";
+    wrap.style.flexDirection = "column";
+    wrap.style.gap = "12px";
+
+    wrap.innerHTML = `
+      <label class="setting-row">
+        <span>Sound Effects</span>
+        <input type="checkbox" id="settingSound" ${state.soundOn ? "checked" : ""} />
+      </label>
+      <label class="setting-row">
+        <span>Difficulty</span>
+        <select id="settingDifficulty" class="setting-select">
+          <option value="Stealth" ${state.difficulty === "Stealth" ? "selected" : ""}>Stealth</option>
+          <option value="Normal" ${state.difficulty === "Normal" ? "selected" : ""}>Normal</option>
+          <option value="Ghost" ${state.difficulty === "Ghost" ? "selected" : ""}>Ghost</option>
+        </select>
+      </label>
+      <label class="setting-row">
+        <span>Reduced Motion</span>
+        <input type="checkbox" id="settingMotion" ${state.reducedMotion ? "checked" : ""} />
+      </label>
+      <div class="setting-row">
+        <span>Reset Progress</span>
+        <button type="button" class="danger-btn" id="resetProgressBtn">Reset</button>
+      </div>
+    `;
+
+    wrap.querySelector("#settingSound").addEventListener("change", (e) => {
+      state.soundOn = e.target.checked;
+      saveState();
+      updateSoundUI();
+      if (state.soundOn) playClickBlip(600);
+    });
+
+    wrap.querySelector("#settingDifficulty").addEventListener("change", (e) => {
+      state.difficulty = e.target.value;
+      saveState();
+      playClickBlip(480);
+    });
+
+    wrap.querySelector("#settingMotion").addEventListener("change", (e) => {
+      state.reducedMotion = e.target.checked;
+      saveState();
+      applyMotionPref();
+    });
+
+    wrap.querySelector("#resetProgressBtn").addEventListener("click", () => {
+      state.completedLevels = [];
+      saveState();
+      renderDashboard();
+      closeModal();
+    });
+
+    openModal("Settings", wrap);
+  }
+
+  function openAllGames() {
+    playClickBlip();
+    const listHtml = ALL_GAMES.map(
+      (game) => `
+      <div class="game-item">
+        <div>
+          <strong>${game.name}</strong>
+          <span>${game.desc}</span>
+        </div>
+        <span class="game-tag">${game.tag}</span>
+      </div>
+    `
+    ).join("");
+
+    openModal("All Games", `<div class="games-list">${listHtml}</div>`);
+  }
+
+  // Event Listeners
+  playBtn.addEventListener("click", () => {
+    playClickBlip(640);
+    const next = LEVELS.find((lvl) => !state.completedLevels.includes(lvl.id)) || LEVELS[0];
+    openLevelModal(next);
+  });
+
+  howToPlayBtn.addEventListener("click", openHowToPlay);
+  settingsBtn.addEventListener("click", openSettings);
+  allGamesBtn.addEventListener("click", openAllGames);
+
+  soundToggleBtn.addEventListener("click", () => {
+    state.soundOn = !state.soundOn;
+    saveState();
+    updateSoundUI();
+    if (state.soundOn) playClickBlip(620);
   });
 
   skipIntroBtn.addEventListener("click", enterDashboard);
   replayIntroBtn.addEventListener("click", () => {
-    if (soundOn) getAudioContext();
+    if (state.soundOn) getAudioContext();
     runIntroSequence();
   });
 
+  modalClose.addEventListener("click", closeModal);
+  modalBackdrop.addEventListener("click", (e) => {
+    if (e.target === modalBackdrop) closeModal();
+  });
+
   document.addEventListener("keydown", (event) => {
-    if (inIntro && (event.key === "Enter" || event.key === " " || event.key === "Escape")) {
+    if (event.key === "Escape") {
+      if (!modalBackdrop.hidden) {
+        closeModal();
+      } else if (inIntro) {
+        enterDashboard();
+      }
+      return;
+    }
+    if (inIntro && (event.key === "Enter" || event.key === " ")) {
       event.preventDefault();
       enterDashboard();
     }
   });
 
-  filterTabs.forEach((tab) => {
-    tab.addEventListener("click", () => {
-      activeFilter = tab.dataset.filter;
-      filterTabs.forEach((t) => t.classList.toggle("is-active", t === tab));
-      renderOperations();
-    });
-  });
-
-  // Unlock AudioContext on first interaction if browser blocked autoplay
   document.addEventListener(
     "pointerdown",
     () => {
-      if (soundOn && audioCtx && audioCtx.state === "suspended") {
+      if (state.soundOn && audioCtx && audioCtx.state === "suspended") {
         audioCtx.resume().catch(() => {});
       }
     },
@@ -323,11 +520,6 @@
   );
 
   // Initialize
-  updateSoundUI();
-  updateDetail(OPERATIONS[0]);
-  renderOperations();
-  updateClock();
-  setInterval(updateClock, 1000);
-  setInterval(jitterSignal, 4000);
+  renderDashboard();
   runIntroSequence();
 })();

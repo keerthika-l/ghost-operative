@@ -7,12 +7,6 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body class="phase-intro">
-  <!-- Subtle ambient sound toggle (available across both phases) -->
-  <button id="soundToggle" class="sound-toggle" type="button" aria-pressed="true" aria-label="Toggle sound">
-    <span class="sound-dot" aria-hidden="true"></span>
-    <span class="sound-label">SOUND ON</span>
-  </button>
-
   <!-- Phase 1: Black Intro Sequence -->
   <section id="introScreen" class="intro-screen" aria-label="Intro screen">
     <div class="intro-title-wrap">
@@ -22,107 +16,92 @@
     <button id="skipIntro" class="skip-intro" type="button">SKIP</button>
   </section>
 
-  <!-- Phase 2: Operative Dashboard -->
+  <!-- Phase 2: Game Dashboard -->
   <main id="dashboard" class="dashboard" aria-label="Ghost Operative Dashboard" aria-hidden="true">
     <header class="dash-header">
       <div class="brand-group">
         <span class="brand-mark">GHOST OPERATIVE</span>
         <span class="brand-sep">/</span>
-        <span class="brand-sub">COMMAND CONSOLE</span>
+        <span class="brand-sub">DASHBOARD</span>
       </div>
 
       <div class="header-meta">
-        <div class="status-pill">
-          <span class="status-dot"></span>
-          <span>SECURE LINK</span>
-        </div>
-        <time id="utcClock" class="utc-clock">00:00:00 UTC</time>
         <button id="replayIntro" class="ghost-btn" type="button">REPLAY INTRO</button>
       </div>
     </header>
 
     <div class="dash-content">
-      <!-- KPI Row -->
-      <section class="kpi-grid" aria-label="System overview">
-        <article class="kpi-card">
-          <span class="kpi-label">ACTIVE OPERATIVES</span>
-          <div class="kpi-value">04</div>
-          <span class="kpi-meta">3 deployed · 1 standby</span>
-        </article>
-        <article class="kpi-card">
-          <span class="kpi-label">THREAT LEVEL</span>
-          <div class="kpi-value kpi-value--amber">ELEVATED</div>
-          <span class="kpi-meta">Sector 07 monitoring</span>
-        </article>
-        <article class="kpi-card">
-          <span class="kpi-label">ENCRYPTION</span>
-          <div class="kpi-value">AES-256</div>
-          <span class="kpi-meta">Key rotation in 14m</span>
-        </article>
-        <article class="kpi-card">
-          <span class="kpi-label">SIGNAL INTEGRITY</span>
-          <div class="kpi-value" id="signalValue">98.4%</div>
-          <div class="signal-bar" aria-hidden="true">
-            <div class="signal-fill" id="signalFill" style="width: 98.4%"></div>
-          </div>
-        </article>
-      </section>
-
-      <!-- Main Workspace Grid -->
-      <section class="workspace-grid">
-        <!-- Operations List -->
-        <div class="panel ops-panel">
-          <div class="panel-header">
-            <h2 class="panel-title">ACTIVE OPERATIONS</h2>
-            <div class="filter-tabs" role="tablist" aria-label="Filter operations">
-              <button class="filter-tab is-active" type="button" data-filter="all">ALL</button>
-              <button class="filter-tab" type="button" data-filter="active">ACTIVE</button>
-              <button class="filter-tab" type="button" data-filter="standby">STANDBY</button>
+      <!-- Hero: Player Progress + Primary Buttons -->
+      <section class="hero-card" aria-label="Player progress and actions">
+        <div class="progress-block">
+          <div class="progress-top">
+            <div>
+              <span class="section-label">PLAYER PROGRESS</span>
+              <h2 class="progress-headline">
+                <span id="completedCount">2</span> / <span id="totalCount">6</span>
+                <span class="progress-sub">Levels Completed</span>
+              </h2>
             </div>
+            <div class="progress-percent" id="progressPercent">33%</div>
           </div>
 
-          <ul id="opsList" class="ops-list" role="list"></ul>
+          <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="33" id="progressTrack">
+            <div class="progress-fill" id="progressFill" style="width: 33%"></div>
+          </div>
+          <p class="progress-hint" id="progressHint">Next mission: Level 03 — Relay Breach</p>
         </div>
 
-        <!-- Briefing Detail Panel -->
-        <aside class="panel detail-panel" aria-live="polite">
-          <div class="panel-header">
-            <h2 class="panel-title">OPERATION BRIEF</h2>
-            <span id="detailCode" class="detail-code">OP-041</span>
-          </div>
+        <!-- Required Dashboard Action Buttons -->
+        <nav class="action-grid" aria-label="Main menu">
+          <button id="playBtn" class="action-btn action-btn--primary" type="button">
+            <span class="action-icon" aria-hidden="true">▶</span>
+            <span>Play</span>
+          </button>
 
-          <div class="detail-body">
-            <div class="detail-title-row">
-              <h3 id="detailTitle" class="detail-title">Nightfall Relay</h3>
-              <span id="detailBadge" class="badge badge--active">ACTIVE</span>
-            </div>
-            <p id="detailSummary" class="detail-summary">
-              Silent intercept across coastal relay node. Maintain zero RF footprint until extraction window opens.
-            </p>
+          <button id="howToPlayBtn" class="action-btn" type="button">
+            <span class="action-icon" aria-hidden="true">?</span>
+            <span>How to Play</span>
+          </button>
 
-            <dl class="detail-meta">
-              <div>
-                <dt>REGION</dt>
-                <dd id="detailRegion">Northern Corridor</dd>
-              </div>
-              <div>
-                <dt>LEAD</dt>
-                <dd id="detailLead">SPECTRE-2</dd>
-              </div>
-              <div>
-                <dt>WINDOW</dt>
-                <dd id="detailWindow">02:40 UTC</dd>
-              </div>
-              <div>
-                <dt>PRIORITY</dt>
-                <dd id="detailPriority">HIGH</dd>
-              </div>
-            </dl>
-          </div>
-        </aside>
+          <button id="settingsBtn" class="action-btn" type="button">
+            <span class="action-icon" aria-hidden="true">⚙</span>
+            <span>Settings</span>
+          </button>
+
+          <button id="soundToggle" class="action-btn" type="button" aria-pressed="true">
+            <span class="sound-dot" aria-hidden="true"></span>
+            <span id="soundBtnText">Sound: On</span>
+          </button>
+
+          <button id="allGamesBtn" class="action-btn" type="button">
+            <span class="action-icon" aria-hidden="true">⊞</span>
+            <span>All Games</span>
+          </button>
+        </nav>
+      </section>
+
+      <!-- Levels Grid (Completed levels show a green tick) -->
+      <section class="levels-section" aria-label="Levels">
+        <div class="section-header">
+          <h3 class="section-label">MISSIONS</h3>
+          <span class="section-note">Completed levels marked with a green tick</span>
+        </div>
+
+        <div id="levelsGrid" class="levels-grid"></div>
       </section>
     </div>
   </main>
+
+  <!-- Modal Overlay (How to Play, Settings, All Games, Level Briefing/Play) -->
+  <div id="modalBackdrop" class="modal-backdrop" hidden>
+    <div id="modalDialog" class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-header">
+        <h2 id="modalTitle" class="modal-title">Title</h2>
+        <button id="modalClose" class="modal-close" type="button" aria-label="Close modal">✕</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+    </div>
+  </div>
 
   <script src="app.js"></script>
 </body>
