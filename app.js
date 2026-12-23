@@ -88,7 +88,12 @@
   const energyFill = document.getElementById("energyFill");
   const energyValue = document.getElementById("energyValue");
   const gameSoundBtn = document.getElementById("gameSoundBtn");
+  const pauseBtn = document.getElementById("pauseBtn");
   const restartLevelBtn = document.getElementById("restartLevelBtn");
+  const pauseBanner = document.getElementById("pauseBanner");
+  const resumeBtn = document.getElementById("resumeBtn");
+  const pauseRestartBtn = document.getElementById("pauseRestartBtn");
+  const pauseDashBtn = document.getElementById("pauseDashBtn");
   const gameFeedback = document.getElementById("gameFeedback");
   const toggleCloakBtn = document.getElementById("toggleCloakBtn");
   const interactBtn = document.getElementById("interactBtn");
@@ -497,6 +502,7 @@
     hudLevelName.textContent = levelDef.title;
     caughtBanner.hidden = true;
     completeBanner.hidden = true;
+    pauseBanner.hidden = true;
     gameFeedback.textContent = levelDef.id === 1
       ? "Safe room: Walk with A/D, press G for Ghost Mode, then walk to the green Exit."
       : `${levelDef.environment} — A/D Walk · Shift Run · Space Jump · S Crouch · G Ghost Mode · E Use`;
@@ -506,6 +512,21 @@
     lastTs = 0;
     if (rafId) cancelAnimationFrame(rafId);
     rafId = requestAnimationFrame(loop);
+  }
+
+  function togglePause() {
+    if (!inGame || !sim) return;
+    if (sim.status === "playing") {
+      sim.status = "paused";
+      keys.clear();
+      pauseBanner.hidden = false;
+      playTone(360, 280, 0.08, "sine", 0.04);
+    } else if (sim.status === "paused") {
+      sim.status = "playing";
+      pauseBanner.hidden = true;
+      lastTs = 0;
+      playTone(300, 440, 0.08, "sine", 0.04);
+    }
   }
 
   function exitGame() {
@@ -2039,6 +2060,10 @@
   backToDashBtn.addEventListener("click", exitGame);
   caughtDashBtn.addEventListener("click", exitGame);
   completeDashBtn.addEventListener("click", exitGame);
+  pauseBtn.addEventListener("click", togglePause);
+  resumeBtn.addEventListener("click", togglePause);
+  pauseRestartBtn.addEventListener("click", () => startLevel(levelDef.id));
+  pauseDashBtn.addEventListener("click", exitGame);
   restartLevelBtn.addEventListener("click", () => startLevel(levelDef.id));
   caughtRetryBtn.addEventListener("click", () => startLevel(levelDef.id));
   nextLevelBtn.addEventListener("click", () => {
@@ -2057,7 +2082,8 @@
   document.addEventListener("keydown", (e) => {
     const k = e.key.toLowerCase();
     if (inGame) {
-      if (e.key === "Escape") { exitGame(); return; }
+      if (!e.repeat && (e.key === "Escape" || k === "p")) { togglePause(); return; }
+      if (sim && sim.status === "paused") return;
       if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(k)) e.preventDefault();
       if (!e.repeat && (k === "g" || k === "f")) { toggleGhost(); return; }
       if (!e.repeat && k === "e") { tryInteract(); return; }

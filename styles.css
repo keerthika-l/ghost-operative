@@ -778,10 +778,21 @@ body.reduced-motion *::after {
   background: rgba(248, 113, 113, 0.12);
 }
 
+.banner-kicker--pause {
+  color: var(--accent);
+  border-color: rgba(124, 232, 255, 0.45);
+  background: rgba(124, 232, 255, 0.12);
+}
+
 .banner-actions {
   display: flex;
   gap: 10px;
   margin-top: 6px;
+}
+
+.banner-actions--stack {
+  flex-direction: column;
+  width: min(240px, 100%);
 }
 
 .game-controls-bar {

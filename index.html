@@ -125,6 +125,7 @@
         </div>
 
         <button id="gameSoundBtn" class="ghost-btn" type="button" title="Toggle sound">🔊</button>
+        <button id="pauseBtn" class="ghost-btn" type="button" title="Pause (Esc / P)">PAUSE</button>
         <button id="restartLevelBtn" class="ghost-btn" type="button">RETRY</button>
       </div>
     </header>
@@ -132,6 +133,18 @@
     <div class="game-stage-wrap">
       <div class="game-stage">
         <canvas id="gameCanvas" width="960" height="540" aria-label="Ghost Operative level canvas"></canvas>
+
+        <!-- Pause Overlay -->
+        <div id="pauseBanner" class="status-banner" hidden>
+          <span class="banner-kicker banner-kicker--pause">PAUSED</span>
+          <h3>Mission Paused</h3>
+          <p>Take a breather. Resume when you're ready, restart this level, or return to the dashboard.</p>
+          <div class="banner-actions banner-actions--stack">
+            <button id="resumeBtn" class="action-btn action-btn--primary" type="button">Resume</button>
+            <button id="pauseRestartBtn" class="ghost-btn" type="button">Restart Level</button>
+            <button id="pauseDashBtn" class="ghost-btn" type="button">Dashboard</button>
+          </div>
+        </div>
 
         <!-- Caught Overlay -->
         <div id="caughtBanner" class="status-banner status-banner--danger" hidden>
