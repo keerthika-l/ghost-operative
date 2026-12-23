@@ -497,7 +497,9 @@
     hudLevelName.textContent = levelDef.title;
     caughtBanner.hidden = true;
     completeBanner.hidden = true;
-    gameFeedback.textContent = `${levelDef.environment} — A/D Walk · Shift Run · Space Jump · S Crouch · G Ghost Mode · E Use`;
+    gameFeedback.textContent = levelDef.id === 1
+      ? "Safe room: Walk with A/D, press G for Ghost Mode, then walk to the green Exit."
+      : `${levelDef.environment} — A/D Walk · Shift Run · Space Jump · S Crouch · G Ghost Mode · E Use`;
     gameView.hidden = false;
     updateGameHUD();
 

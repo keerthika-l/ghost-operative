@@ -37,7 +37,7 @@ window.GHOST_LEVELS = [
     alienPlants: [],
     timedGates: [],
     cameras: [
-      { x: 580, y: 210, range: 190, angle: Math.PI / 2, sweep: 0.42, speed: 0.45, mount: "ceiling" }
+      { x: 580, y: 210, range: 190, angle: Math.PI / 2, sweep: 0.38, speed: 0.35, mount: "ceiling" }
     ],
     guards: []
   },
