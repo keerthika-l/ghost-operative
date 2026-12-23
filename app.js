@@ -588,7 +588,9 @@
       if (!it.collected && Math.hypot(px - it.x, py - it.y) < 52) {
         it.collected = true;
         playTone(580, 920, 0.14, "sine", 0.06);
-        gameFeedback.textContent = `Collected ${it.label}!`;
+        gameFeedback.textContent = levelDef.id === 4
+          ? "Power restored! Now become visible & activate the Airlock Switch (E)."
+          : `Collected ${it.label}!`;
         updateGameHUD();
         return;
       }
@@ -1653,6 +1655,64 @@
 
     // Player Astronaut
     drawAstronaut(sim.player, sim.ghostMode);
+
+    // Level 4 Abandoned Ship: dark power-out veil until Power Cell is collected + checklist
+    if (levelDef.id === 4) {
+      const hasCell = sim.items.length > 0 && sim.items[0].collected;
+      const switchOn = sim.switches.length > 0 && sim.switches[0].active;
+
+      if (!hasCell) {
+        // Subtle emergency darkness with soft suit light around the astronaut
+        ctx.save();
+        const px = sim.player.x + sim.player.w / 2;
+        const py = sim.player.y + sim.player.h / 2;
+        const dark = ctx.createRadialGradient(px, py, 55, px, py, 340);
+        dark.addColorStop(0, "rgba(2, 6, 16, 0.0)");
+        dark.addColorStop(0.55, "rgba(2, 6, 16, 0.34)");
+        dark.addColorStop(1, "rgba(2, 6, 16, 0.62)");
+        ctx.fillStyle = dark;
+        ctx.fillRect(0, 0, CW, CH);
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.font = "600 10px 'JetBrains Mono', monospace";
+      ctx.textAlign = "center";
+      ctx.fillStyle = hasCell ? "rgba(52, 211, 153, 0.85)" : "rgba(124, 232, 255, 0.9)";
+      ctx.fillText(hasCell ? "POWER RESTORED" : "POWER CELL [E]", 350, 308);
+      ctx.fillStyle = switchOn ? "rgba(52, 211, 153, 0.85)" : hasCell ? "rgba(245, 158, 11, 0.9)" : "rgba(148, 163, 184, 0.6)";
+      ctx.fillText(switchOn ? "SWITCH ON" : "AIRLOCK SWITCH [E]", 600, 250);
+      ctx.fillStyle = switchOn ? "rgba(52, 211, 153, 0.9)" : "rgba(96, 165, 250, 0.7)";
+      ctx.fillText(switchOn ? "ESCAPE →" : "LOCKED", 825, 200);
+
+      const boxX = 18;
+      const boxY = 18;
+      const steps = [
+        { label: "Find Power Cell (visible + E)", done: hasCell },
+        { label: "Activate Airlock Switch (E)", done: switchOn },
+        { label: "Escape through Airlock", done: false }
+      ];
+      ctx.fillStyle = "rgba(6, 12, 24, 0.82)";
+      ctx.strokeStyle = hasCell ? "rgba(52, 211, 153, 0.42)" : "rgba(96, 165, 250, 0.42)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(boxX, boxY, 248, 86, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = "left";
+      ctx.font = "600 9.5px 'JetBrains Mono', monospace";
+      ctx.fillStyle = hasCell ? "#34d399" : "#60a5fa";
+      ctx.fillText(hasCell ? "ABANDONED SHIP — POWER ON" : "ABANDONED SHIP — POWER OFF", boxX + 12, boxY + 18);
+
+      ctx.font = "500 11.5px 'Inter', system-ui, sans-serif";
+      steps.forEach((st, idx) => {
+        const sy = boxY + 38 + idx * 19;
+        ctx.fillStyle = st.done ? "#34d399" : "rgba(241, 245, 249, 0.82)";
+        ctx.fillText((st.done ? "✓  " : "○  ") + st.label, boxX + 12, sy);
+      });
+      ctx.restore();
+    }
 
     // Level 1 Training Deck subtle floor guides & compact practice checklist
     if (levelDef.id === 1 && sim.training) {
