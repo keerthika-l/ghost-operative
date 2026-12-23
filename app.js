@@ -383,7 +383,7 @@
             <strong>Walk, Run, Jump, Crouch &amp; Climb</strong>
             <div class="howto-keys">
               <kbd class="keycap">A</kbd><kbd class="keycap">D</kbd> Walk ·
-              <kbd class="keycap">Shift</kbd> Run ·
+              <kbd class="keycap">R</kbd> Run ·
               <kbd class="keycap">Space</kbd> Jump ·
               <kbd class="keycap">S</kbd> Crouch ·
               <kbd class="keycap">W</kbd>/<kbd class="keycap">S</kbd> Climb ladders
@@ -581,8 +581,8 @@
     completeBanner.hidden = true;
     pauseBanner.hidden = true;
     gameFeedback.textContent = levelDef.id === 1
-      ? "Safe room: Walk with A/D, press G for Ghost Mode, then walk to the green Exit."
-      : `${levelDef.environment} — A/D Walk · Shift Run · Space Jump · S Crouch · G Ghost Mode · E Use`;
+      ? "Safe room: Walk with A/D, hold R to run, press G for Ghost Mode, then walk to the green Exit."
+      : `${levelDef.environment} — A/D Walk · R Run · Space Jump · S Crouch · G Ghost Mode · E Use`;
     gameView.hidden = false;
     updateGameHUD();
 
@@ -780,7 +780,7 @@
     const right = keys.has("d") || keys.has("arrowright");
     const up = keys.has("w") || keys.has("arrowup");
     const down = keys.has("s") || keys.has("arrowdown");
-    const running = shiftHeld || keys.has("shift");
+    const running = keys.has("r");
     const ladder = findLadder(p);
 
     // Climbing logic (properly restore standing height when grabbing a ladder)
@@ -2714,25 +2714,20 @@
     if (e.target === modalBackdrop) closeModal();
   });
 
-  let shiftHeld = false;
-
   document.addEventListener("keydown", (e) => {
     const k = e.key.toLowerCase();
-    shiftHeld = Boolean(e.shiftKey);
     if (inGame) {
       if (!e.repeat && (e.key === "Escape" || k === "p")) { togglePause(); return; }
       if (sim && sim.status === "paused") return;
       if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(k)) e.preventDefault();
       if (!e.repeat && (k === "g" || k === "f")) { toggleGhost(); return; }
       if (!e.repeat && k === "e") { tryInteract(); return; }
-      if (!e.repeat && k === "r") { startLevel(levelDef.id); return; }
       if (!e.repeat && (e.key === " " || k === "w" || e.key === "ArrowUp") && sim && sim.player.onGround && !sim.player.climbing) {
         sim.player.vy = -560;
         sim.player.onGround = false;
         playTone(260, 420, 0.1, "sine", 0.04);
       }
       keys.add(k);
-      if (e.shiftKey) keys.add("shift");
       return;
     }
     if (e.key === "Escape") {
@@ -2745,15 +2740,11 @@
   });
 
   document.addEventListener("keyup", (e) => {
-    const k = e.key.toLowerCase();
-    shiftHeld = Boolean(e.shiftKey);
-    keys.delete(k);
-    if (!e.shiftKey) keys.delete("shift");
+    keys.delete(e.key.toLowerCase());
   });
 
   function clearHeldKeys() {
     keys.clear();
-    shiftHeld = false;
   }
 
   window.addEventListener("blur", clearHeldKeys);
