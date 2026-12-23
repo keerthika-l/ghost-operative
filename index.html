@@ -92,6 +92,85 @@
     </div>
   </main>
 
+  <!-- Phase 3: Level 1 Safe Room Gameplay -->
+  <section id="gameView" class="game-view" aria-label="Level 1 Safe Room" hidden>
+    <header class="game-hud">
+      <div class="game-hud-left">
+        <button id="backToDashBtn" class="ghost-btn" type="button">← DASHBOARD</button>
+        <div class="game-title-group">
+          <span class="game-level-tag">LEVEL 01 · SAFE ROOM</span>
+          <h2 class="game-level-name">Silent Entry</h2>
+        </div>
+      </div>
+
+      <div class="game-hud-right">
+        <div id="cloakStatePill" class="cloak-pill is-visible">
+          <span class="cloak-dot" aria-hidden="true"></span>
+          <span id="cloakStateText">VISIBLE</span>
+        </div>
+
+        <div class="energy-meter" aria-label="Ghost cloak energy">
+          <span class="energy-label">ENERGY</span>
+          <div class="energy-track">
+            <div id="energyFill" class="energy-fill" style="width: 100%"></div>
+          </div>
+          <span id="energyValue" class="energy-value">100%</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="game-stage-wrap">
+      <div class="game-stage">
+        <canvas id="gameCanvas" width="840" height="460" aria-label="Safe room canvas"></canvas>
+
+        <!-- Practice checklist overlay -->
+        <aside class="practice-card" aria-live="polite">
+          <span class="section-label">SAFE ROOM PRACTICE</span>
+          <ul class="practice-list">
+            <li id="taskCloakOn" class="practice-item">
+              <span class="practice-check" aria-hidden="true"></span>
+              <span>Turn Ghost Mode <strong>ON</strong></span>
+            </li>
+            <li id="taskCloakOff" class="practice-item">
+              <span class="practice-check" aria-hidden="true"></span>
+              <span>Turn Ghost Mode <strong>OFF</strong></span>
+            </li>
+            <li id="taskUseDoor" class="practice-item">
+              <span class="practice-check" aria-hidden="true"></span>
+              <span>Use Exit Terminal while <strong>visible</strong></span>
+            </li>
+          </ul>
+          <p id="gameFeedback" class="game-feedback">Safe room active. No guards here — practice freely.</p>
+        </aside>
+
+        <!-- Level complete banner -->
+        <div id="levelCompleteBanner" class="complete-banner" hidden>
+          <span class="tick-badge tick-badge--lg" aria-hidden="true">
+            <svg viewBox="0 0 16 16"><polyline points="3.5 8.5 6.8 11.8 12.8 4.8"></polyline></svg>
+          </span>
+          <h3>Level 01 Complete</h3>
+          <p>Ghost Mode mastered. Progress saved with a green tick.</p>
+          <div class="complete-actions">
+            <button id="replayLevelBtn" class="ghost-btn" type="button">Practice Again</button>
+            <button id="returnDashBtn" class="action-btn action-btn--primary" type="button">Back to Dashboard</button>
+          </div>
+        </div>
+      </div>
+
+      <footer class="game-controls-bar">
+        <div class="control-hints">
+          <span><kbd class="keycap">WASD</kbd> / <kbd class="keycap">Arrows</kbd> Move</span>
+          <span><kbd class="keycap">Space</kbd> / <kbd class="keycap">Shift</kbd> Ghost Mode</span>
+          <span><kbd class="keycap">E</kbd> Use Object</span>
+        </div>
+        <div class="control-buttons">
+          <button id="toggleCloakBtn" class="ghost-btn" type="button">Turn Ghost Mode ON</button>
+          <button id="interactBtn" class="ghost-btn" type="button">Use Object (E)</button>
+        </div>
+      </footer>
+    </div>
+  </section>
+
   <!-- Modal Overlay (How to Play, Settings, All Games, Level Briefing/Play) -->
   <div id="modalBackdrop" class="modal-backdrop" hidden>
     <div id="modalDialog" class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modalTitle">

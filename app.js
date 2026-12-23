@@ -114,6 +114,337 @@
   const modalBody = document.getElementById("modalBody");
   const modalClose = document.getElementById("modalClose");
 
+  // Level 1 Safe Room elements
+  const gameView = document.getElementById("gameView");
+  const gameCanvas = document.getElementById("gameCanvas");
+  const gameCtx = gameCanvas.getContext("2d");
+  const backToDashBtn = document.getElementById("backToDashBtn");
+  const returnDashBtn = document.getElementById("returnDashBtn");
+  const replayLevelBtn = document.getElementById("replayLevelBtn");
+  const cloakStatePill = document.getElementById("cloakStatePill");
+  const cloakStateText = document.getElementById("cloakStateText");
+  const energyFill = document.getElementById("energyFill");
+  const energyValue = document.getElementById("energyValue");
+  const taskCloakOn = document.getElementById("taskCloakOn");
+  const taskCloakOff = document.getElementById("taskCloakOff");
+  const taskUseDoor = document.getElementById("taskUseDoor");
+  const gameFeedback = document.getElementById("gameFeedback");
+  const levelCompleteBanner = document.getElementById("levelCompleteBanner");
+  const toggleCloakBtn = document.getElementById("toggleCloakBtn");
+  const interactBtn = document.getElementById("interactBtn");
+
+  // Safe Room game state
+  let inGame = false;
+  let rafId = null;
+  let lastFrameTime = 0;
+  const keysPressed = new Set();
+  const roomBounds = { left: 44, top: 44, right: 796, bottom: 416 };
+  const exitTerminal = { x: 716, y: 230, r: 34 };
+  let safeRoom = createSafeRoomState();
+
+  function createSafeRoomState() {
+    return {
+      x: 340,
+      y: 236,
+      r: 17,
+      speed: 225,
+      ghostMode: false,
+      energy: 100,
+      didCloakOn: false,
+      didCloakOff: false,
+      didUseDoor: false,
+      pulse: 0
+    };
+  }
+
+  function playGhostSound(turningOn) {
+    if (!state.soundOn) return;
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    try {
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(turningOn ? 520 : 280, now);
+      osc.frequency.exponentialRampToValueAtTime(turningOn ? 260 : 540, now + 0.18);
+      gain.gain.setValueAtTime(0.06, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.21);
+    } catch {
+      // ignore audio errors
+    }
+  }
+
+  function updateSafeRoomHUD() {
+    cloakStatePill.classList.toggle("is-ghost", safeRoom.ghostMode);
+    cloakStateText.textContent = safeRoom.ghostMode ? "GHOST MODE" : "VISIBLE";
+    toggleCloakBtn.textContent = safeRoom.ghostMode
+      ? "Turn Ghost Mode OFF"
+      : "Turn Ghost Mode ON";
+
+    const pct = Math.round(safeRoom.energy);
+    energyFill.style.width = `${pct}%`;
+    energyValue.textContent = `${pct}%`;
+
+    taskCloakOn.classList.toggle("is-done", safeRoom.didCloakOn);
+    taskCloakOff.classList.toggle("is-done", safeRoom.didCloakOff);
+    taskUseDoor.classList.toggle("is-done", safeRoom.didUseDoor);
+  }
+
+  function setGameFeedback(msg) {
+    gameFeedback.textContent = msg;
+  }
+
+  function toggleGhostMode() {
+    if (!inGame || !levelCompleteBanner.hidden) return;
+    if (!safeRoom.ghostMode) {
+      if (safeRoom.energy < 10) {
+        setGameFeedback("Cloak energy low — wait a moment to recharge.");
+        return;
+      }
+      safeRoom.ghostMode = true;
+      safeRoom.didCloakOn = true;
+      playGhostSound(true);
+      setGameFeedback("Ghost Mode ON — you are now invisible. Press Space to turn it off.");
+    } else {
+      safeRoom.ghostMode = false;
+      if (safeRoom.didCloakOn) safeRoom.didCloakOff = true;
+      playGhostSound(false);
+      setGameFeedback("Ghost Mode OFF — visible again! Move to the Exit Terminal and press E.");
+    }
+    updateSafeRoomHUD();
+  }
+
+  function tryInteract() {
+    if (!inGame || !levelCompleteBanner.hidden) return;
+    const dist = Math.hypot(safeRoom.x - exitTerminal.x, safeRoom.y - exitTerminal.y);
+    if (dist > 82) {
+      setGameFeedback("Move closer to the glowing Exit Terminal on the right.");
+      return;
+    }
+    if (safeRoom.ghostMode) {
+      setGameFeedback("You are invisible! Turn Ghost Mode OFF before using objects.");
+      playClickBlip(240);
+      return;
+    }
+    safeRoom.didUseDoor = true;
+    playClickBlip(780);
+    if (!state.completedLevels.includes(1)) {
+      state.completedLevels = [...state.completedLevels, 1];
+      saveState();
+      renderDashboard();
+    }
+    updateSafeRoomHUD();
+    levelCompleteBanner.hidden = false;
+  }
+
+  function drawSafeRoom(dt) {
+    safeRoom.pulse += dt * 3;
+    const ctx = gameCtx;
+    const w = gameCanvas.width;
+    const h = gameCanvas.height;
+
+    ctx.clearRect(0, 0, w, h);
+
+    // Background floor
+    ctx.fillStyle = "#080c12";
+    ctx.fillRect(0, 0, w, h);
+
+    // Safe room interior grid
+    ctx.strokeStyle = "rgba(124, 232, 255, 0.06)";
+    ctx.lineWidth = 1;
+    for (let x = roomBounds.left; x <= roomBounds.right; x += 44) {
+      ctx.beginPath();
+      ctx.moveTo(x, roomBounds.top);
+      ctx.lineTo(x, roomBounds.bottom);
+      ctx.stroke();
+    }
+    for (let y = roomBounds.top; y <= roomBounds.bottom; y += 44) {
+      ctx.beginPath();
+      ctx.moveTo(roomBounds.left, y);
+      ctx.lineTo(roomBounds.right, y);
+      ctx.stroke();
+    }
+
+    // Subtle safe zone floor emblem
+    ctx.save();
+    ctx.font = "600 13px 'JetBrains Mono', monospace";
+    ctx.fillStyle = "rgba(52, 211, 153, 0.24)";
+    ctx.textAlign = "center";
+    ctx.fillText("SAFE ROOM — NO ENEMIES", w / 2, roomBounds.top + 32);
+    ctx.restore();
+
+    // Walls
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(
+      roomBounds.left,
+      roomBounds.top,
+      roomBounds.right - roomBounds.left,
+      roomBounds.bottom - roomBounds.top
+    );
+
+    // Corner green safe markers
+    ctx.fillStyle = "#34d399";
+    [
+      [roomBounds.left, roomBounds.top],
+      [roomBounds.right, roomBounds.top],
+      [roomBounds.left, roomBounds.bottom],
+      [roomBounds.right, roomBounds.bottom]
+    ].forEach(([cx, cy]) => {
+      ctx.beginPath();
+      ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Exit Terminal object on the right side
+    const dist = Math.hypot(safeRoom.x - exitTerminal.x, safeRoom.y - exitTerminal.y);
+    const inRange = dist <= 82;
+    const ringRadius = exitTerminal.r + Math.sin(safeRoom.pulse) * 4;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(exitTerminal.x, exitTerminal.y, ringRadius + 10, 0, Math.PI * 2);
+    ctx.strokeStyle = inRange
+      ? safeRoom.ghostMode
+        ? "rgba(248, 113, 113, 0.65)"
+        : "rgba(52, 211, 153, 0.8)"
+      : "rgba(52, 211, 153, 0.3)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = "#0e1d1a";
+    ctx.strokeStyle = "#34d399";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(exitTerminal.x - 24, exitTerminal.y - 24, 48, 48, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#34d399";
+    ctx.font = "600 10px 'JetBrains Mono', monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("EXIT", exitTerminal.x, exitTerminal.y + 4);
+
+    if (inRange) {
+      ctx.fillStyle = safeRoom.ghostMode ? "#f87171" : "#34d399";
+      ctx.font = "600 11px 'JetBrains Mono', monospace";
+      ctx.fillText(
+        safeRoom.ghostMode ? "BECOME VISIBLE FIRST" : "[E] USE TERMINAL",
+        exitTerminal.x,
+        exitTerminal.y + 52
+      );
+    }
+    ctx.restore();
+
+    // Player Operative
+    ctx.save();
+    if (safeRoom.ghostMode) {
+      ctx.globalAlpha = 0.28 + Math.sin(safeRoom.pulse * 1.4) * 0.08;
+      ctx.shadowColor = "#7ce8ff";
+      ctx.shadowBlur = 18;
+      ctx.fillStyle = "#7ce8ff";
+      ctx.strokeStyle = "#c9f6ff";
+    } else {
+      ctx.globalAlpha = 1;
+      ctx.shadowColor = "rgba(255, 255, 255, 0.25)";
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = "#7ce8ff";
+    }
+
+    // Outer operative aura
+    ctx.beginPath();
+    ctx.arc(safeRoom.x, safeRoom.y, safeRoom.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = safeRoom.ghostMode ? 2.5 : 1.5;
+    ctx.stroke();
+
+    // Visor dot
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = safeRoom.ghostMode ? "#03131b" : "#0b0f17";
+    ctx.beginPath();
+    ctx.arc(safeRoom.x + 6, safeRoom.y, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Status label beneath player
+    ctx.globalAlpha = 0.9;
+    ctx.font = "600 10px 'JetBrains Mono', monospace";
+    ctx.textAlign = "center";
+    ctx.fillStyle = safeRoom.ghostMode ? "#7ce8ff" : "rgba(255,255,255,0.75)";
+    ctx.fillText(safeRoom.ghostMode ? "GHOST" : "VISIBLE", safeRoom.x, safeRoom.y + 32);
+    ctx.restore();
+  }
+
+  function gameLoop(timestamp) {
+    if (!inGame) return;
+    if (!lastFrameTime) lastFrameTime = timestamp;
+    const dt = Math.min(0.05, (timestamp - lastFrameTime) / 1000);
+    lastFrameTime = timestamp;
+
+    if (levelCompleteBanner.hidden) {
+      let dx = 0;
+      let dy = 0;
+      if (keysPressed.has("w") || keysPressed.has("arrowup")) dy -= 1;
+      if (keysPressed.has("s") || keysPressed.has("arrowdown")) dy += 1;
+      if (keysPressed.has("a") || keysPressed.has("arrowleft")) dx -= 1;
+      if (keysPressed.has("d") || keysPressed.has("arrowright")) dx += 1;
+
+      if (dx !== 0 || dy !== 0) {
+        const len = Math.hypot(dx, dy);
+        safeRoom.x += (dx / len) * safeRoom.speed * dt;
+        safeRoom.y += (dy / len) * safeRoom.speed * dt;
+        safeRoom.x = Math.max(roomBounds.left + safeRoom.r + 4, Math.min(roomBounds.right - safeRoom.r - 4, safeRoom.x));
+        safeRoom.y = Math.max(roomBounds.top + safeRoom.r + 4, Math.min(roomBounds.bottom - safeRoom.r - 4, safeRoom.y));
+      }
+
+      if (safeRoom.ghostMode) {
+        safeRoom.energy = Math.max(0, safeRoom.energy - 14 * dt);
+        if (safeRoom.energy <= 0) {
+          safeRoom.ghostMode = false;
+          if (safeRoom.didCloakOn) safeRoom.didCloakOff = true;
+          playGhostSound(false);
+          setGameFeedback("Cloak energy depleted — you became visible again.");
+        }
+      } else {
+        safeRoom.energy = Math.min(100, safeRoom.energy + 28 * dt);
+      }
+      updateSafeRoomHUD();
+    }
+
+    drawSafeRoom(dt);
+    rafId = requestAnimationFrame(gameLoop);
+  }
+
+  function startLevel1SafeRoom() {
+    closeModal();
+    inGame = true;
+    keysPressed.clear();
+    safeRoom = createSafeRoomState();
+    levelCompleteBanner.hidden = true;
+    setGameFeedback("Safe room active. Press Space or Shift to turn Ghost Mode ON.");
+    updateSafeRoomHUD();
+    gameView.hidden = false;
+    lastFrameTime = 0;
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(gameLoop);
+  }
+
+  function exitSafeRoom() {
+    inGame = false;
+    keysPressed.clear();
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    gameView.hidden = true;
+    renderDashboard();
+  }
+
   // Audio helpers
   function getAudioContext() {
     const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -332,6 +663,27 @@
     wrap.style.flexDirection = "column";
     wrap.style.gap = "14px";
 
+    if (lvl.id === 1) {
+      wrap.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <span class="section-label">${lvl.code} · SAFE ROOM</span>
+          ${isDone ? createTickSVG() : ""}
+        </div>
+        <p>${lvl.desc} Start inside a safe room and practice turning Ghost Mode on and off.</p>
+        <div class="modal-actions">
+          <button type="button" class="ghost-btn" id="modalDismiss">Close</button>
+          <button type="button" class="action-btn action-btn--primary" id="enterSafeRoomBtn">Enter Safe Room</button>
+        </div>
+      `;
+      wrap.querySelector("#modalDismiss").addEventListener("click", closeModal);
+      wrap.querySelector("#enterSafeRoomBtn").addEventListener("click", () => {
+        playClickBlip(640);
+        startLevel1SafeRoom();
+      });
+      openModal(lvl.title, wrap);
+      return;
+    }
+
     wrap.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;">
         <span class="section-label">${lvl.code} · ${state.difficulty.toUpperCase()}</span>
@@ -502,9 +854,14 @@
   // Event Listeners
   playBtn.addEventListener("click", () => {
     playClickBlip(640);
-    const next = LEVELS.find((lvl) => !state.completedLevels.includes(lvl.id)) || LEVELS[0];
-    openLevelModal(next);
+    startLevel1SafeRoom();
   });
+
+  backToDashBtn.addEventListener("click", exitSafeRoom);
+  returnDashBtn.addEventListener("click", exitSafeRoom);
+  replayLevelBtn.addEventListener("click", startLevel1SafeRoom);
+  toggleCloakBtn.addEventListener("click", toggleGhostMode);
+  interactBtn.addEventListener("click", tryInteract);
 
   howToPlayBtn.addEventListener("click", openHowToPlay);
   settingsBtn.addEventListener("click", openSettings);
@@ -529,6 +886,28 @@
   });
 
   document.addEventListener("keydown", (event) => {
+    const key = event.key.toLowerCase();
+
+    if (inGame) {
+      if (event.key === "Escape") {
+        exitSafeRoom();
+        return;
+      }
+      if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
+        event.preventDefault();
+      }
+      if (!event.repeat && (event.key === " " || event.key === "Shift")) {
+        toggleGhostMode();
+        return;
+      }
+      if (!event.repeat && key === "e") {
+        tryInteract();
+        return;
+      }
+      keysPressed.add(key);
+      return;
+    }
+
     if (event.key === "Escape") {
       if (!modalBackdrop.hidden) {
         closeModal();
@@ -541,6 +920,10 @@
       event.preventDefault();
       enterDashboard();
     }
+  });
+
+  document.addEventListener("keyup", (event) => {
+    keysPressed.delete(event.key.toLowerCase());
   });
 
   document.addEventListener(
