@@ -494,6 +494,7 @@
         ghostMode: false,
         ghostTimer: 0,
         ghostWarned: false,
+        animTime: 0,
       },
       platforms: [
         { x: 240, y: 236, w: 140, h: 12 },
@@ -583,6 +584,7 @@
     p.vx = dir * speed;
     p.x += p.vx * dt;
     p.x = Math.max(16, Math.min(gameState.width - p.width - 16, p.x));
+    p.animTime += dt * (p.running ? 13 : dir !== 0 ? 7.5 : 2.2);
 
     const prevY = p.y;
     p.vy += 1250 * dt;
@@ -743,26 +745,196 @@
     gameCtx.fillRect(airlock.x, airlock.y - airlock.h, airlock.w, airlock.h);
     gameCtx.strokeRect(airlock.x, airlock.y - airlock.h, airlock.w, airlock.h);
 
-    // Ghost Operative
-    const ph = p.crouching ? p.crouchHeight : p.standHeight;
+    // Detailed side-view human astronaut
+    drawAstronaut(gameCtx, p);
+  }
+
+  function drawLimb(ctx, x1, y1, len1, angle1, len2, angle2, width, color, bootColor) {
+    const x2 = x1 + Math.sin(angle1) * len1;
+    const y2 = y1 + Math.cos(angle1) * len1;
+    const x3 = x2 + Math.sin(angle2) * len2;
+    const y3 = y2 + Math.cos(angle2) * len2;
+
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.lineTo(x3, y3);
+    ctx.stroke();
+
+    if (bootColor) {
+      ctx.fillStyle = bootColor;
+      ctx.beginPath();
+      ctx.roundRect(x3 - 3, y3 - 2, 9, 5, 2);
+      ctx.fill();
+    }
+  }
+
+  function drawAstronaut(ctx, p) {
+    const isMoving = Math.abs(p.vx) > 5;
     const isWarning = p.ghostMode && p.ghostTimer <= GHOST_WARNING_SEC;
-    gameCtx.save();
-    gameCtx.globalAlpha = p.ghostMode ? (isWarning ? 0.62 : 0.36) : 1;
-    gameCtx.fillStyle = p.ghostMode ? (isWarning ? '#fcd34d' : '#67e8f9') : '#eef6ff';
-    gameCtx.fillRect(p.x, p.y - ph, p.width, ph);
+    const phase = p.animTime;
+
+    const palette = p.ghostMode
+      ? isWarning
+        ? {
+            suit: '#fde68a',
+            suitShade: '#f59e0b',
+            pack: '#d97706',
+            visor: '#fef08a',
+            accent: '#fbbf24',
+            boot: '#b45309',
+          }
+        : {
+            suit: '#7dd3fc',
+            suitShade: '#38bdf8',
+            pack: '#0284c7',
+            visor: '#bae6fd',
+            accent: '#22d3ee',
+            boot: '#0369a1',
+          }
+      : {
+          suit: '#f8fafc',
+          suitShade: '#cbd5e1',
+          pack: '#94a3b8',
+          visor: '#38bdf8',
+          accent: '#0ea5e9',
+          boot: '#475569',
+        };
+
+    ctx.save();
+    ctx.translate(p.x + p.width / 2, p.y);
+    ctx.scale(p.facing, 1);
 
     if (p.ghostMode) {
-      gameCtx.globalAlpha = 0.9;
-      gameCtx.strokeStyle = isWarning ? '#fbbf24' : '#22d3ee';
-      gameCtx.lineWidth = 2;
-      gameCtx.strokeRect(p.x - 2, p.y - ph - 2, p.width + 4, ph + 4);
+      ctx.globalAlpha = isWarning ? 0.58 : 0.42;
+      ctx.shadowColor = isWarning ? '#fbbf24' : '#38bdf8';
+      ctx.shadowBlur = 16;
     }
 
-    // Visor
-    const visorX = p.facing > 0 ? p.x + p.width - 12 : p.x + 3;
-    gameCtx.fillStyle = '#38bdf8';
-    gameCtx.fillRect(visorX, p.y - ph + 7, 9, 6);
-    gameCtx.restore();
+    // Compute pose parameters
+    let hipY = -21;
+    let torsoLean = 0;
+    let bob = 0;
+    let legSwing = 0;
+    let kneeBend = 0.15;
+    let armSwing = 0;
+
+    if (!p.onGround) {
+      // Jumping pose
+      hipY = -23;
+      torsoLean = 0.12;
+      legSwing = 0.55;
+      kneeBend = 0.85;
+      armSwing = -0.65;
+    } else if (p.crouching) {
+      // Crouching pose
+      hipY = -12;
+      torsoLean = 0.28;
+      legSwing = isMoving ? Math.sin(phase) * 0.28 : 0.42;
+      kneeBend = 1.35;
+      armSwing = isMoving ? Math.sin(phase) * 0.2 : 0.35;
+    } else if (p.running) {
+      // Running pose
+      bob = Math.abs(Math.sin(phase)) * -3.5;
+      torsoLean = 0.24;
+      legSwing = Math.sin(phase) * 0.85;
+      kneeBend = 0.55;
+      armSwing = Math.sin(phase) * 0.85;
+    } else if (isMoving) {
+      // Walking pose
+      bob = Math.abs(Math.sin(phase)) * -1.8;
+      torsoLean = 0.06;
+      legSwing = Math.sin(phase) * 0.48;
+      kneeBend = 0.25;
+      armSwing = Math.sin(phase) * 0.45;
+    } else {
+      // Idle breathing
+      bob = Math.sin(phase) * 0.9;
+      armSwing = 0.08;
+    }
+
+    const hipX = 0;
+    const baseHipY = hipY + bob;
+
+    // Far leg & arm (shaded)
+    const farLegA = -legSwing;
+    const farLegK = farLegA - (farLegA < 0 ? kneeBend : kneeBend * 0.4);
+    drawLimb(ctx, hipX - 1, baseHipY, 11, farLegA, 10, farLegK, 5.5, palette.suitShade, palette.boot);
+
+    ctx.save();
+    ctx.translate(hipX, baseHipY);
+    ctx.rotate(torsoLean);
+
+    // Far arm
+    drawLimb(ctx, 2, -18, 9, armSwing, 8, armSwing + 0.45, 4.5, palette.suitShade, null);
+
+    // Life-support backpack
+    ctx.fillStyle = palette.pack;
+    ctx.beginPath();
+    ctx.roundRect(-12, -21, 8, 17, 3);
+    ctx.fill();
+    ctx.fillStyle = palette.accent;
+    ctx.fillRect(-10, -18, 3, 3);
+
+    // Thruster flame while jumping up
+    if (!p.onGround && p.vy < 0) {
+      ctx.fillStyle = p.ghostMode ? '#7dd3fc' : '#38bdf8';
+      ctx.beginPath();
+      ctx.moveTo(-10, -4);
+      ctx.lineTo(-6, -4);
+      ctx.lineTo(-8, 6 + Math.random() * 4);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Spacesuit torso
+    ctx.fillStyle = palette.suit;
+    ctx.beginPath();
+    ctx.roundRect(-5, -22, 13, 22, 4);
+    ctx.fill();
+
+    // Chest control pack & belt
+    ctx.fillStyle = palette.suitShade;
+    ctx.fillRect(2, -18, 5, 7);
+    ctx.fillStyle = palette.accent;
+    ctx.fillRect(4, -16, 2, 2);
+    ctx.fillStyle = palette.boot;
+    ctx.fillRect(-5, -4, 13, 3);
+
+    // Helmet & reflective visor
+    ctx.fillStyle = palette.suit;
+    ctx.beginPath();
+    ctx.arc(2, -29, 8.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Helmet antenna
+    ctx.strokeStyle = palette.suitShade;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-3, -36);
+    ctx.lineTo(-4, -41);
+    ctx.stroke();
+
+    // Curved visor
+    ctx.fillStyle = palette.visor;
+    ctx.beginPath();
+    ctx.ellipse(5.5, -29, 4.5, 4, 0, -Math.PI * 0.45, Math.PI * 0.45);
+    ctx.fill();
+
+    // Near arm
+    drawLimb(ctx, 1, -18, 9, -armSwing, 8, -armSwing + 0.5, 4.8, palette.suit, null);
+    ctx.restore();
+
+    // Near leg
+    const nearLegA = legSwing;
+    const nearLegK = nearLegA - (nearLegA < 0 ? kneeBend : kneeBend * 0.4);
+    drawLimb(ctx, hipX + 1, baseHipY, 11, nearLegA, 10, nearLegK, 5.8, palette.suit, palette.boot);
+
+    ctx.restore();
   }
 
   window.addEventListener('keydown', (e) => {
