@@ -477,6 +477,7 @@
       height: 360,
       floorY: 304,
       terminalHacked: false,
+      itemCollected: false,
       extracted: false,
       player: {
         x: 78,
@@ -500,6 +501,7 @@
         { x: 670, y: 236, w: 130, h: 12 },
       ],
       terminal: { x: 520, y: 186, w: 28, h: 38 },
+      item: { x: 300, y: 236, r: 10 },
       airlock: { x: 820, y: 304, w: 42, h: 68 },
     };
   }
@@ -522,6 +524,7 @@
       { x: cssW * 0.72, y: gameState.floorY - 68, w: cssW * 0.14, h: 12 },
     ];
     gameState.terminal = { x: cssW * 0.56, y: gameState.floorY - 122, w: 26, h: 36 };
+    gameState.item = { x: cssW * 0.33, y: gameState.floorY - 86, r: 10 };
     gameState.airlock = { x: cssW - 76, y: gameState.floorY, w: 42, h: 68 };
     if (gameState.player.y > gameState.floorY) {
       gameState.player.y = gameState.floorY;
@@ -641,15 +644,32 @@
   function handleInteract() {
     if (!gameActive || !gameState) return;
     const p = gameState.player;
+    if (p.ghostMode) {
+      playUiTone(220, 0.1);
+      gamePrompt.textContent = 'Ghost Mode active — cannot use switches or collect items while invisible. Press G to become visible.';
+      return;
+    }
+
     const px = p.x + p.width / 2;
     const py = p.y;
+
+    const item = gameState.item;
+    const nearItem = Math.abs(px - item.x) < 46 && Math.abs(py - item.y) < 52;
+    if (!gameState.itemCollected && nearItem) {
+      gameState.itemCollected = true;
+      playUiTone(880, 0.1);
+      gamePrompt.textContent = gameState.terminalHacked
+        ? 'Data Core collected! Head to the Extraction Airlock and press E.'
+        : 'Data Core collected! Now activate the Security Switch (E) on the upper platform.';
+      return;
+    }
 
     const term = gameState.terminal;
     const nearTerm = Math.abs(px - (term.x + term.w / 2)) < 54 && Math.abs(py - term.y) < 48;
     if (!gameState.terminalHacked && nearTerm) {
       gameState.terminalHacked = true;
       playUiTone(820, 0.12);
-      gamePrompt.textContent = 'Terminal hacked! Head to the Extraction Airlock on the right and press E.';
+      gamePrompt.textContent = 'Switch activated! Head to the Extraction Airlock on the right and press E.';
       return;
     }
 
@@ -658,7 +678,7 @@
     if (nearLock) {
       if (!gameState.terminalHacked) {
         playUiTone(320, 0.1);
-        gamePrompt.textContent = 'Airlock sealed. Hack the Security Terminal first (E).';
+        gamePrompt.textContent = 'Airlock sealed. Activate the Security Switch first (E).';
         return;
       }
       if (!gameState.extracted) {
@@ -697,7 +717,20 @@
       gameCtx.strokeRect(plat.x, plat.y, plat.w, plat.h);
     }
 
-    // Security Terminal
+    // Collectible Item (Data Core)
+    if (!gameState.itemCollected) {
+      const { x: ix, y: iy, r: ir } = gameState.item;
+      gameCtx.fillStyle = '#fbbf24';
+      gameCtx.beginPath();
+      gameCtx.moveTo(ix, iy - ir);
+      gameCtx.lineTo(ix + ir, iy);
+      gameCtx.lineTo(ix, iy + ir);
+      gameCtx.lineTo(ix - ir, iy);
+      gameCtx.closePath();
+      gameCtx.fill();
+    }
+
+    // Security Switch / Terminal
     gameCtx.fillStyle = gameState.terminalHacked ? '#22c55e' : '#38bdf8';
     gameCtx.fillRect(terminal.x, terminal.y - terminal.h, terminal.w, terminal.h);
     gameCtx.fillStyle = '#071022';
