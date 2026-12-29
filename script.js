@@ -31,9 +31,8 @@
 
   const LEVELS = [
     { id: 1, code: 'LVL 01', name: 'Training Deck (Easy)' },
-    { id: 2, code: 'LVL 02', name: 'Orbital Breach' },
-    { id: 2, code: 'LVL 02', name: 'Cryo Relay' },
-    { id: 3, code: 'LVL 03', name: 'Nebula Drift' },
+    { id: 2, code: 'LVL 02', name: 'Moon Base (Easy)' },
+    { id: 3, code: 'LVL 03', name: 'Orbital Breach' },
     { id: 4, code: 'LVL 04', name: 'Silent Reactor' },
     { id: 5, code: 'LVL 05', name: 'Aegis Spire' },
     { id: 6, code: 'LVL 06', name: 'Void Dreadnought' },
@@ -474,12 +473,14 @@
     gameGhostTimer.classList.remove('is-warning');
 
     const isTraining = activeLevel.id === 1;
+    const isMoonBase = activeLevel.id === 2;
 
     return {
       width: 900,
       height: 360,
       floorY: 304,
       isTraining,
+      isMoonBase,
       elapsed: 0,
       alertTimer: 0,
       terminalHacked: false,
@@ -522,14 +523,18 @@
       airlock: { x: 820, y: 304, w: 46, h: 72 },
       cameras: isTraining
         ? [{ x: 430, y: 26, baseAngle: Math.PI * 0.5, sweep: 0.36, speed: 0.55, range: 170, fov: 0.32, alerted: false }]
-        : [{ x: 360, y: 26, baseAngle: Math.PI * 0.5, sweep: 0.42, speed: 1.35, range: 175, fov: 0.36, alerted: false }],
+        : isMoonBase
+          ? [{ x: 360, y: 26, baseAngle: Math.PI * 0.5, sweep: 0.38, speed: 0.75, range: 170, fov: 0.34, alerted: false }]
+          : [{ x: 360, y: 26, baseAngle: Math.PI * 0.5, sweep: 0.42, speed: 1.35, range: 175, fov: 0.36, alerted: false }],
       guards: isTraining
         ? []
-        : [{ x: 390, y: 304, minX: 340, maxX: 540, speed: 78, dir: 1, range: 115, alerted: false }],
-      drones: isTraining
+        : isMoonBase
+          ? [{ x: 420, y: 304, minX: 360, maxX: 550, speed: 58, dir: 1, range: 100, alerted: false }]
+          : [{ x: 390, y: 304, minX: 340, maxX: 540, speed: 78, dir: 1, range: 115, alerted: false }],
+      drones: isTraining || isMoonBase
         ? []
         : [{ x: 620, y: 120, minX: 560, maxX: 720, speed: 92, dir: 1, baseY: 120, bobPhase: 0, alerted: false }],
-      lasers: isTraining
+      lasers: isTraining || isMoonBase
         ? []
         : [{ x: 185, y1: 120, y2: 304, cycle: 3.4, offset: 0.2, state: 'off' }],
       hints: isTraining
@@ -624,7 +629,9 @@
     resizeGameCanvas();
     gamePrompt.textContent = gameState.isTraining
       ? 'Camera Practice: Use Ghost Mode (G) to pass the slow CCTV camera, then become visible to activate the Switch (E) and exit!'
-      : 'Move with A/D or Arrows, R to Run, Space to Jump, S to Crouch. Activate the Switch (E).';
+      : gameState.isMoonBase
+        ? 'Moon Base (Easy): Explore the metal walkways, collect the Data Core, and use Ghost Mode (G) past security to reach the Airlock.'
+        : 'Move with A/D or Arrows, R to Run, Space to Jump, S to Crouch. Activate the Switch (E).';
 
     if (gameRafId !== null) window.cancelAnimationFrame(gameRafId);
     let lastTime = performance.now();
@@ -904,34 +911,158 @@
     }
   }
 
+  function drawMoonBaseBackdrop(ctx, w, h, floorY) {
+    ctx.save();
+
+    // Facility bulkhead wall
+    ctx.fillStyle = 'rgba(14, 22, 38, 0.72)';
+    ctx.fillRect(0, 0, w, floorY);
+
+    // Observation windows looking out at the lunar surface
+    const winCount = 3;
+    const marginX = 48;
+    const gap = 24;
+    const winW = (w - marginX * 2 - gap * (winCount - 1)) / winCount;
+    const winY = 34;
+    const winH = Math.max(96, floorY - 145);
+
+    for (let i = 0; i < winCount; i++) {
+      const wx = marginX + i * (winW + gap);
+
+      // Space & lunar view inside window
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(wx, winY, winW, winH, 8);
+      ctx.clip();
+
+      ctx.fillStyle = '#040814';
+      ctx.fillRect(wx, winY, winW, winH);
+
+      // Distant Earth in the middle window
+      if (i === 1) {
+        const ex = wx + winW * 0.72;
+        const ey = winY + winH * 0.3;
+        ctx.fillStyle = '#2563eb';
+        ctx.beginPath();
+        ctx.arc(ex, ey, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#60a5fa';
+        ctx.beginPath();
+        ctx.arc(ex - 4, ey - 3, 7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Lunar surface horizon & craters
+      const horizonY = winY + winH * 0.68;
+      ctx.fillStyle = '#64748b';
+      ctx.beginPath();
+      ctx.moveTo(wx, winY + winH);
+      ctx.lineTo(wx, horizonY);
+      ctx.quadraticCurveTo(wx + winW * 0.5, horizonY - 14, wx + winW, horizonY + 4);
+      ctx.lineTo(wx + winW, winY + winH);
+      ctx.closePath();
+      ctx.fill();
+
+      // Lunar craters
+      ctx.fillStyle = '#475569';
+      ctx.beginPath();
+      ctx.ellipse(wx + winW * 0.28, horizonY + 12, 16, 5, 0, 0, Math.PI * 2);
+      ctx.ellipse(wx + winW * 0.68, horizonY + 18, 22, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Subtle glass reflection
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.06)';
+      ctx.beginPath();
+      ctx.moveTo(wx, winY);
+      ctx.lineTo(wx + winW * 0.45, winY);
+      ctx.lineTo(wx + winW * 0.2, winY + winH);
+      ctx.lineTo(wx, winY + winH);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // Window metallic frame
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(wx, winY, winW, winH, 8);
+      ctx.stroke();
+    }
+
+    // Moon Base badge
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.4)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(16, 10, 214, 22, 999);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#bae6fd';
+    ctx.font = '700 10px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('MOON BASE // LUNAR OBSERVATORY', 28, 21);
+
+    ctx.restore();
+  }
+
   function drawGame() {
     const { width: w, height: h, floorY, platforms, terminal, door, airlock, player: p } = gameState;
     gameCtx.clearRect(0, 0, w, h);
 
-    // Deck floor
-    gameCtx.fillStyle = 'rgba(18, 34, 66, 0.92)';
+    if (gameState.isMoonBase) {
+      drawMoonBaseBackdrop(gameCtx, w, h, floorY);
+    }
+
+    // Deck floor (metal walkway grating on Moon Base)
+    gameCtx.fillStyle = gameState.isMoonBase ? 'rgba(30, 41, 59, 0.95)' : 'rgba(18, 34, 66, 0.92)';
     gameCtx.fillRect(0, floorY, w, h - floorY);
-    gameCtx.strokeStyle = 'rgba(94, 194, 255, 0.5)';
+    gameCtx.strokeStyle = gameState.isMoonBase ? 'rgba(148, 163, 184, 0.65)' : 'rgba(94, 194, 255, 0.5)';
     gameCtx.lineWidth = 2;
     gameCtx.beginPath();
     gameCtx.moveTo(0, floorY);
     gameCtx.lineTo(w, floorY);
     gameCtx.stroke();
 
+    if (gameState.isMoonBase) {
+      gameCtx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
+      gameCtx.lineWidth = 1;
+      for (let gx = 16; gx < w; gx += 24) {
+        gameCtx.beginPath();
+        gameCtx.moveTo(gx, floorY + 2);
+        gameCtx.lineTo(gx - 8, h);
+        gameCtx.stroke();
+      }
+    }
+
     // Training room safe-zone banner & control hints
     if (gameState.isTraining) {
       drawTrainingHints(gameCtx, gameState.hints);
     }
 
-    // Platforms (with beveled trim and support struts)
+    // Platforms / Metal Walkways
     for (const plat of platforms) {
-      gameCtx.fillStyle = 'rgba(28, 52, 96, 0.95)';
+      if (gameState.isMoonBase) {
+        // Metal walkway handrails & struts
+        gameCtx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+        gameCtx.lineWidth = 1.5;
+        gameCtx.beginPath();
+        gameCtx.moveTo(plat.x + 6, plat.y - 16);
+        gameCtx.lineTo(plat.x + plat.w - 6, plat.y - 16);
+        for (let rx = plat.x + 6; rx <= plat.x + plat.w - 6; rx += 28) {
+          gameCtx.moveTo(rx, plat.y);
+          gameCtx.lineTo(rx, plat.y - 16);
+        }
+        gameCtx.stroke();
+      }
+
+      gameCtx.fillStyle = gameState.isMoonBase ? 'rgba(51, 65, 85, 0.96)' : 'rgba(28, 52, 96, 0.95)';
       gameCtx.beginPath();
       gameCtx.roundRect(plat.x, plat.y, plat.w, plat.h, 3);
       gameCtx.fill();
-      gameCtx.fillStyle = 'rgba(125, 211, 252, 0.45)';
+      gameCtx.fillStyle = gameState.isMoonBase ? 'rgba(203, 213, 225, 0.5)' : 'rgba(125, 211, 252, 0.45)';
       gameCtx.fillRect(plat.x + 3, plat.y, plat.w - 6, 3);
-      gameCtx.strokeStyle = 'rgba(142, 214, 255, 0.55)';
+      gameCtx.strokeStyle = gameState.isMoonBase ? 'rgba(148, 163, 184, 0.65)' : 'rgba(142, 214, 255, 0.55)';
       gameCtx.lineWidth = 1;
       gameCtx.strokeRect(plat.x, plat.y, plat.w, plat.h);
     }
