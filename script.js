@@ -33,7 +33,7 @@
     { id: 1, code: 'LVL 01', name: 'Training Deck (Easy)' },
     { id: 2, code: 'LVL 02', name: 'Moon Base (Easy)' },
     { id: 3, code: 'LVL 03', name: 'Asteroid Outpost (Medium)' },
-    { id: 4, code: 'LVL 04', name: 'Silent Reactor' },
+    { id: 4, code: 'LVL 04', name: 'Abandoned Ship (Medium)' },
     { id: 5, code: 'LVL 05', name: 'Aegis Spire' },
     { id: 6, code: 'LVL 06', name: 'Void Dreadnought' },
     { id: 7, code: 'LVL 07', name: 'Omega Extraction' },
@@ -475,6 +475,7 @@
     const isTraining = activeLevel.id === 1;
     const isMoonBase = activeLevel.id === 2;
     const isAsteroidOutpost = activeLevel.id === 3;
+    const isAbandonedShip = activeLevel.id === 4;
 
     return {
       width: 900,
@@ -483,6 +484,7 @@
       isTraining,
       isMoonBase,
       isAsteroidOutpost,
+      isAbandonedShip,
       elapsed: 0,
       alertTimer: 0,
       terminalHacked: false,
@@ -549,6 +551,14 @@
           ? [{ x: 430, y1: 120, y2: 304, cycle: 4.8, offset: 0, state: 'off' }]
           : [{ x: 185, y1: 120, y2: 304, cycle: 3.4, offset: 0.2, state: 'off' }],
       safeSpot: isMoonBase ? { x: 255, y: 236, w: 110 } : null,
+      debris: isAbandonedShip
+        ? [
+            { x: 140, y: 95, w: 16, h: 6, rot: 0.3, speed: 12 },
+            { x: 320, y: 145, w: 12, h: 10, rot: 1.1, speed: -9 },
+            { x: 520, y: 80, w: 20, h: 5, rot: 2.2, speed: 14 },
+            { x: 690, y: 165, w: 14, h: 8, rot: 0.7, speed: -11 },
+          ]
+        : [],
       hints: isTraining
         ? [
             { x: 115, y: 170, title: 'SAFE ZONE · MOVE', keys: 'A / D or ← / → · R' },
@@ -674,7 +684,9 @@
         ? 'Moon Base (Easy): Wait at the Safe Spot, cross the slow laser when clear, and press E at the Switch to open the exit!'
         : gameState.isAsteroidOutpost
           ? 'Asteroid Outpost (Medium): Avoid the two patrolling cameras, collect the Keycard (E while visible), and unlock the exit!'
-          : 'Move with A/D or Arrows, R to Run, Space to Jump, S to Crouch. Activate the Switch (E).';
+          : gameState.isAbandonedShip
+            ? 'Abandoned Ship (Medium): Navigate the dim hull past danger lights, pipes, and security to activate the Switch (E).'
+            : 'Move with A/D or Arrows, R to Run, Space to Jump, S to Crouch. Activate the Switch (E).';
 
     if (gameRafId !== null) window.cancelAnimationFrame(gameRafId);
     let lastTime = performance.now();
@@ -1152,6 +1164,80 @@
     ctx.restore();
   }
 
+  function drawAbandonedShipBackdrop(ctx, w, h, floorY, elapsed, debris) {
+    ctx.save();
+
+    // Dim derelict hull interior
+    ctx.fillStyle = 'rgba(6, 9, 18, 0.9)';
+    ctx.fillRect(0, 0, w, floorY);
+
+    // Hull ribs
+    ctx.fillStyle = 'rgba(20, 28, 46, 0.85)';
+    for (let rx = 70; rx < w; rx += 140) {
+      ctx.fillRect(rx - 8, 0, 16, floorY);
+    }
+
+    // Overhead & vertical industrial pipes with bolted joints and valves
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(0, 38, w, 10);
+    ctx.fillRect(0, 56, w, 7);
+    for (const px of [w * 0.18, w * 0.48, w * 0.76]) {
+      ctx.fillRect(px - 5, 38, 10, floorY - 38);
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(px - 9, 44, 18, 8);
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(px, 96, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#334155';
+    }
+
+    // Slow-pulsing danger lights along the ceiling
+    const pulse = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(elapsed * 2.2));
+    for (const lx of [w * 0.28, w * 0.58, w * 0.84]) {
+      const grad = ctx.createRadialGradient(lx, 24, 2, lx, 64, 110);
+      grad.addColorStop(0, `rgba(239, 68, 68, ${(0.28 * pulse).toFixed(3)})`);
+      grad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(lx, 64, 110, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = `rgba(248, 113, 113, ${(0.55 + 0.45 * pulse).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(lx, 22, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Drifting zero-G debris
+    ctx.fillStyle = '#64748b';
+    for (const d of debris) {
+      const dx = ((d.x + elapsed * d.speed) % w + w) % w;
+      const dy = d.y + Math.sin(elapsed * 1.4 + d.rot) * 10;
+      ctx.save();
+      ctx.translate(dx, dy);
+      ctx.rotate(d.rot + elapsed * 0.35);
+      ctx.fillRect(-d.w / 2, -d.h / 2, d.w, d.h);
+      ctx.restore();
+    }
+
+    // Abandoned Ship badge
+    ctx.fillStyle = 'rgba(239, 68, 68, 0.16)';
+    ctx.strokeStyle = 'rgba(248, 113, 113, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(16, 10, 232, 22, 999);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fecaca';
+    ctx.font = '700 10px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('ABANDONED SHIP // DERELICT HULL', 28, 21);
+
+    ctx.restore();
+  }
+
   function drawGame() {
     const { width: w, height: h, floorY, platforms, terminal, door, airlock, player: p } = gameState;
     gameCtx.clearRect(0, 0, w, h);
@@ -1160,6 +1246,8 @@
       drawMoonBaseBackdrop(gameCtx, w, h, floorY);
     } else if (gameState.isAsteroidOutpost) {
       drawAsteroidBackdrop(gameCtx, w, h, floorY, gameState.elapsed);
+    } else if (gameState.isAbandonedShip) {
+      drawAbandonedShipBackdrop(gameCtx, w, h, floorY, gameState.elapsed, gameState.debris);
     }
 
     // Deck floor (metal walkway grating on Moon Base)
