@@ -1118,6 +1118,25 @@
         }
       }
     }
+
+    // Venting Floor Airlocks (Level 6)
+    for (const ha of gameState.hazardAirlocks) {
+      const t = (gameState.elapsed + ha.offset) % ha.cycle;
+      if (t < 1.5) {
+        ha.state = 'sealed';
+      } else if (t < 2.4) {
+        ha.state = 'warning';
+      } else {
+        ha.state = 'venting';
+      }
+      if (canDetect && ha.state === 'venting') {
+        const overAirlock = p.x + p.width > ha.x + 4 && p.x < ha.x + ha.w - 4;
+        const nearFloor = p.y > ha.y - 78;
+        if (overAirlock && nearFloor) {
+          triggerAlert('Venting Airlock');
+        }
+      }
+    }
   }
 
   function drawMoonBaseBackdrop(ctx, w, h, floorY) {
@@ -1468,6 +1487,35 @@
     ctx.restore();
   }
 
+  function drawCargoBayBackdrop(ctx, w, h, floorY) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(14, 18, 28, 0.85)';
+    ctx.fillRect(0, 0, w, floorY);
+
+    // Overhead gantry crane rail
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(0, 26, w, 10);
+    ctx.fillStyle = '#f59e0b';
+    for (let x = 20; x < w; x += 64) {
+      ctx.fillRect(x, 26, 24, 4);
+    }
+
+    // Cargo Bay badge
+    ctx.fillStyle = 'rgba(245, 158, 11, 0.16)';
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(16, 10, 212, 22, 999);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fde68a';
+    ctx.font = '700 10px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('CARGO BAY // FREIGHT DECK 06', 28, 21);
+    ctx.restore();
+  }
+
   function drawGame() {
     const { width: w, height: h, floorY, platforms, terminal, door, airlock, player: p } = gameState;
     gameCtx.clearRect(0, 0, w, h);
@@ -1480,6 +1528,8 @@
       drawAbandonedShipBackdrop(gameCtx, w, h, floorY, gameState.elapsed, gameState.debris);
     } else if (gameState.isAlienGreenhouse) {
       drawGreenhouseBackdrop(gameCtx, w, h, floorY, gameState.elapsed);
+    } else if (gameState.isCargoBay) {
+      drawCargoBayBackdrop(gameCtx, w, h, floorY);
     }
 
     // Deck floor (metal walkway grating on Moon Base)
@@ -1508,8 +1558,23 @@
       drawTrainingHints(gameCtx, gameState.hints);
     }
 
-    // Platforms / Metal Walkways
+    // Platforms / Metal Walkways / Stacked Crates / Moving Lifts
     for (const plat of platforms) {
+      if (plat.isCrate) {
+        gameCtx.fillStyle = plat.tint || '#475569';
+        gameCtx.fillRect(plat.x, plat.y, plat.w, plat.h);
+        gameCtx.strokeStyle = '#94a3b8';
+        gameCtx.lineWidth = 1.5;
+        gameCtx.strokeRect(plat.x, plat.y, plat.w, plat.h);
+        gameCtx.beginPath();
+        gameCtx.moveTo(plat.x + 4, plat.y + 4);
+        gameCtx.lineTo(plat.x + plat.w - 4, plat.y + plat.h - 4);
+        gameCtx.moveTo(plat.x + plat.w - 4, plat.y + 4);
+        gameCtx.lineTo(plat.x + 4, plat.y + plat.h - 4);
+        gameCtx.stroke();
+        continue;
+      }
+
       if (gameState.isMoonBase) {
         // Metal walkway handrails & struts
         gameCtx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
@@ -1524,15 +1589,43 @@
         gameCtx.stroke();
       }
 
-      gameCtx.fillStyle = gameState.isMoonBase ? 'rgba(51, 65, 85, 0.96)' : 'rgba(28, 52, 96, 0.95)';
+      gameCtx.fillStyle = plat.moving ? '#0284c7' : gameState.isMoonBase ? 'rgba(51, 65, 85, 0.96)' : 'rgba(28, 52, 96, 0.95)';
       gameCtx.beginPath();
       gameCtx.roundRect(plat.x, plat.y, plat.w, plat.h, 3);
       gameCtx.fill();
-      gameCtx.fillStyle = gameState.isMoonBase ? 'rgba(203, 213, 225, 0.5)' : 'rgba(125, 211, 252, 0.45)';
+      gameCtx.fillStyle = plat.moving ? '#bae6fd' : gameState.isMoonBase ? 'rgba(203, 213, 225, 0.5)' : 'rgba(125, 211, 252, 0.45)';
       gameCtx.fillRect(plat.x + 3, plat.y, plat.w - 6, 3);
       gameCtx.strokeStyle = gameState.isMoonBase ? 'rgba(148, 163, 184, 0.65)' : 'rgba(142, 214, 255, 0.55)';
       gameCtx.lineWidth = 1;
       gameCtx.strokeRect(plat.x, plat.y, plat.w, plat.h);
+    }
+
+    // Venting Floor Airlocks (Level 6)
+    for (const ha of gameState.hazardAirlocks) {
+      gameCtx.save();
+      const color = ha.state === 'venting' ? '#ef4444' : ha.state === 'warning' ? '#fbbf24' : '#475569';
+      gameCtx.fillStyle = color;
+      gameCtx.fillRect(ha.x, ha.y - 5, ha.w, 7);
+      if (ha.state === 'warning') {
+        gameCtx.fillStyle = 'rgba(251, 191, 36, 0.2)';
+        gameCtx.fillRect(ha.x + 4, ha.y - 76, ha.w - 8, 71);
+        gameCtx.fillStyle = '#fde68a';
+        gameCtx.font = '700 9px sans-serif';
+        gameCtx.textAlign = 'center';
+        gameCtx.fillText('AIRLOCK!', ha.x + ha.w / 2, ha.y - 14);
+      } else if (ha.state === 'venting') {
+        gameCtx.fillStyle = 'rgba(239, 68, 68, 0.24)';
+        gameCtx.fillRect(ha.x + 4, ha.y - 78, ha.w - 8, 73);
+        gameCtx.strokeStyle = 'rgba(186, 230, 253, 0.75)';
+        gameCtx.lineWidth = 1.5;
+        for (let sx = ha.x + 12; sx < ha.x + ha.w - 8; sx += 14) {
+          gameCtx.beginPath();
+          gameCtx.moveTo(sx, ha.y - 6);
+          gameCtx.lineTo(sx, ha.y - 72);
+          gameCtx.stroke();
+        }
+      }
+      gameCtx.restore();
     }
 
     // Safe Spot marker (Level 2)
