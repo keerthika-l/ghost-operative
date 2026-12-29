@@ -242,89 +242,16 @@
     el.hidden = false;
   }
 
-  function ensureAudioContext() {
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass) return null;
-    if (!audioCtx) {
-      audioCtx = new AudioContextClass();
-    }
-    if (audioCtx.state === 'suspended') {
-      audioCtx.resume().catch(() => {});
-    }
-    return audioCtx;
+  if (window.GhostAudio) {
+    window.GhostAudio.setConfigGetter(() => config);
   }
 
   function syncAmbientMusic() {
-    const shouldPlay = config.soundEnabled && config.musicEnabled && config.masterVolume > 0 && config.musicVolume > 0;
-    if (!shouldPlay) {
-      if (musicNodes && audioCtx) {
-        const now = audioCtx.currentTime;
-        musicNodes.gain.gain.setTargetAtTime(0.0001, now, 0.15);
-        const nodesToStop = musicNodes;
-        musicNodes = null;
-        window.setTimeout(() => {
-          nodesToStop.osc1.stop();
-          nodesToStop.osc2.stop();
-        }, 450);
-      }
-      return;
-    }
-
-    const ctxAudio = ensureAudioContext();
-    if (!ctxAudio) return;
-
-    const targetGain = (config.masterVolume / 100) * (config.musicVolume / 100) * 0.045;
-    if (!musicNodes) {
-      const osc1 = ctxAudio.createOscillator();
-      const osc2 = ctxAudio.createOscillator();
-      const filter = ctxAudio.createBiquadFilter();
-      const gain = ctxAudio.createGain();
-
-      osc1.type = 'sine';
-      osc1.frequency.value = 110;
-      osc2.type = 'triangle';
-      osc2.frequency.value = 164.81;
-
-      filter.type = 'lowpass';
-      filter.frequency.value = 420;
-
-      gain.gain.setValueAtTime(0.0001, ctxAudio.currentTime);
-      gain.gain.setTargetAtTime(targetGain, ctxAudio.currentTime, 0.4);
-
-      osc1.connect(filter);
-      osc2.connect(filter);
-      filter.connect(gain);
-      gain.connect(ctxAudio.destination);
-
-      osc1.start();
-      osc2.start();
-      musicNodes = { osc1, osc2, gain };
-    } else {
-      musicNodes.gain.gain.setTargetAtTime(targetGain, ctxAudio.currentTime, 0.12);
-    }
+    window.GhostAudio?.syncAmbientMusic();
   }
 
   function playUiTone(freq = 540, duration = 0.08) {
-    if (!config.soundEnabled || !config.sfxEnabled || config.masterVolume === 0 || config.sfxVolume === 0) return;
-    const ctxAudio = ensureAudioContext();
-    if (!ctxAudio) return;
-
-    const now = ctxAudio.currentTime;
-    const osc = ctxAudio.createOscillator();
-    const gain = ctxAudio.createGain();
-    const level = (config.masterVolume / 100) * (config.sfxVolume / 100) * 0.14;
-
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(freq, now);
-    osc.frequency.exponentialRampToValueAtTime(freq * 1.18, now + duration);
-
-    gain.gain.setValueAtTime(Math.max(0.001, level), now);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-
-    osc.connect(gain);
-    gain.connect(ctxAudio.destination);
-    osc.start(now);
-    osc.stop(now + duration);
+    window.GhostAudio?.playUiTone(freq, duration);
   }
 
   function syncUiFromConfig() {
@@ -516,6 +443,11 @@
         ghostTimer: 0,
         ghostWarned: false,
         animTime: 0,
+        crouchBlend: 0,
+        leanBlend: 0,
+        squash: 1,
+        wasOnGround: true,
+        lastStepHalf: 0,
       },
       platforms: isTraining
         ? [
@@ -792,6 +724,7 @@
     gameActive = true;
     keysDown.clear();
     gameState = initGameState(levelId);
+    window.GhostVFX?.clear();
     resizeGameCanvas();
     gamePrompt.textContent = gameState.isTraining
       ? 'Camera Practice: Use Ghost Mode (G) to pass the slow CCTV camera, then become visible to activate the Switch (E) and exit!'
@@ -898,6 +831,8 @@
     }
 
     const prevY = p.y;
+    const prevVy = p.vy;
+    const prevOnGround = p.onGround;
     p.vy += 1250 * dt;
     p.y += p.vy * dt;
     p.onGround = false;
@@ -920,15 +855,53 @@
       p.onGround = true;
     }
 
+    // Smooth animation blending & squash-and-stretch
+    const targetCrouch = p.crouching ? 1 : 0;
+    p.crouchBlend += (targetCrouch - p.crouchBlend) * Math.min(1, dt * 14);
+    const targetLean = p.running ? 0.24 : p.crouching ? 0.22 : dir !== 0 ? 0.06 : 0;
+    p.leanBlend += (targetLean - p.leanBlend) * Math.min(1, dt * 11);
+    p.squash += (1 - p.squash) * Math.min(1, dt * 12);
+
+    // Landing impact VFX & SFX
+    if (p.onGround && !prevOnGround && prevVy > 120) {
+      const intensity = Math.min(1, prevVy / 580);
+      p.squash = 1 - 0.16 * intensity;
+      window.GhostAudio?.playLand(intensity);
+      window.GhostVFX?.spawnDust(p.x + p.width / 2, p.y, Math.round(4 + intensity * 5), 55 * intensity);
+    }
+
+    // Footstep foley & dust puffs
+    if (p.onGround && dir !== 0) {
+      const stepHalf = Math.floor(p.animTime / Math.PI);
+      if (stepHalf !== p.lastStepHalf) {
+        p.lastStepHalf = stepHalf;
+        const mode = p.running ? 'run' : p.crouching ? 'crouch' : 'walk';
+        window.GhostAudio?.playFootstep(mode);
+        if (p.running) {
+          window.GhostVFX?.spawnDust(p.x + p.width / 2 - p.facing * 8, p.y, 3, 42);
+        }
+      }
+    }
+
+    // Thruster exhaust particles while jumping upward
+    if (!p.onGround && p.vy < -20) {
+      window.GhostVFX?.spawnThrusterExhaust(p.x + p.width / 2 - p.facing * 8, p.y - 24, p.ghostMode);
+    }
+
     updateHazards(dt);
+    window.GhostVFX?.update(dt, gameState);
 
     if (p.ghostMode) {
       p.ghostTimer = Math.max(0, p.ghostTimer - dt);
       const isWarning = p.ghostTimer <= GHOST_WARNING_SEC && p.ghostTimer > 0;
 
+      if (Math.random() < 0.45) {
+        window.GhostVFX?.spawnGhostWisps(p.x + p.width / 2, p.y, p.crouching ? p.crouchHeight : p.standHeight, isWarning);
+      }
+
       if (isWarning && !p.ghostWarned) {
         p.ghostWarned = true;
-        playUiTone(880, 0.1);
+        window.GhostAudio?.playWarningBeep();
       }
 
       gameGhostTimer.hidden = false;
@@ -942,7 +915,8 @@
         p.ghostWarned = false;
         gameGhostTimer.hidden = true;
         gameGhostTimer.classList.remove('is-warning');
-        playUiTone(360, 0.12);
+        window.GhostAudio?.playGhostToggle(false);
+        window.GhostVFX?.spawnBurst(p.x + p.width / 2, p.y - 26, '#38bdf8', 12, 95);
       }
     } else if (!gameGhostTimer.hidden) {
       gameGhostTimer.hidden = true;
@@ -967,7 +941,7 @@
     if (!gameActive || !gameState) return;
     const p = gameState.player;
     if (p.ghostMode) {
-      playUiTone(220, 0.1);
+      window.GhostAudio?.playBlocked();
       gamePrompt.textContent = 'Ghost Mode active — cannot use switches or collect items while invisible. Press G to become visible.';
       return;
     }
@@ -979,7 +953,8 @@
     const nearItem = Math.abs(px - item.x) < 46 && Math.abs(py - item.y) < 52;
     if (!gameState.itemCollected && nearItem) {
       gameState.itemCollected = true;
-      playUiTone(880, 0.1);
+      window.GhostAudio?.playPickup();
+      window.GhostVFX?.spawnBurst(item.x, item.y, item.isPowerCell ? '#22c55e' : '#38bdf8', 18, 130);
       if (item.isKeycard) {
         gameState.terminalHacked = true;
         gamePrompt.textContent = 'Keycard collected! Exit unlocked — head to the Extraction Airlock and press E.';
@@ -997,12 +972,13 @@
     const nearTerm = term && Math.abs(px - (term.x + term.w / 2)) < 54 && Math.abs(py - term.y) < 48;
     if (term && !gameState.terminalHacked && nearTerm) {
       if (gameState.isAbandonedShip && !gameState.itemCollected) {
-        playUiTone(260, 0.1);
+        window.GhostAudio?.playBlocked();
         gamePrompt.textContent = 'Power Cell required! Find and collect the Power Cell first (E while visible).';
         return;
       }
       gameState.terminalHacked = true;
-      playUiTone(820, 0.12);
+      window.GhostAudio?.playSwitch();
+      window.GhostVFX?.spawnBurst(term.x + term.w / 2, term.y - term.h / 2, '#22c55e', 16, 110);
       if (gameState.terminal2 && !gameState.terminal2Hacked) {
         gamePrompt.textContent = 'Switch 1/2 activated! Activate the second Switch (E) to unlock the door.';
       } else {
@@ -1017,7 +993,8 @@
     const nearTerm2 = term2 && Math.abs(px - (term2.x + term2.w / 2)) < 54 && Math.abs(py - term2.y) < 48;
     if (term2 && !gameState.terminal2Hacked && nearTerm2) {
       gameState.terminal2Hacked = true;
-      playUiTone(860, 0.12);
+      window.GhostAudio?.playSwitch();
+      window.GhostVFX?.spawnBurst(term2.x + term2.w / 2, term2.y - term2.h / 2, '#22c55e', 16, 110);
       gamePrompt.textContent = gameState.terminalHacked
         ? gameState.isCommandStation
           ? 'Both switches activated! Reach the Extraction Pod and press E to escape the station!'
@@ -1030,7 +1007,7 @@
     const nearLock = Math.abs(px - (lock.x + lock.w / 2)) < 58 && Math.abs(py - lock.y) < 56;
     if (nearLock) {
       if (!isDoorUnlocked()) {
-        playUiTone(320, 0.1);
+        window.GhostAudio?.playBlocked();
         gamePrompt.textContent = gameState.isAsteroidOutpost
           ? 'Exit locked. Collect the Keycard first (E while visible).'
           : gameState.terminal2
@@ -1044,7 +1021,8 @@
         completedLevels.add(finishedLevel.id);
         saveProgress();
         renderProgressTracker();
-        playUiTone(920, 0.16);
+        window.GhostAudio?.playComplete();
+        window.GhostVFX?.spawnBurst(lock.x + lock.w / 2, lock.y - lock.h / 2, '#22c55e', 24, 160);
         gamePrompt.textContent = gameState.isCommandStation
           ? 'MISSION ACCOMPLISHED — Escaped the Command Station!'
           : `${finishedLevel.code} Completed!`;
@@ -1111,11 +1089,12 @@
     if (gameState.alertTimer > 0) return;
     gameState.alertTimer = 1.25;
     const p = gameState.player;
+    window.GhostVFX?.spawnBurst(p.x + p.width / 2, p.y - 26, '#ef4444', 18, 150);
     p.x = 42;
     p.y = gameState.floorY;
     p.vx = 0;
     p.vy = 0;
-    playUiTone(210, 0.2);
+    window.GhostAudio?.playAlert();
     gamePrompt.textContent = `ALERT! Detected by ${source} — use Ghost Mode (G) or time your movement!`;
   }
 
@@ -1216,6 +1195,9 @@
         laser.state = 'warning';
       } else {
         laser.state = 'on';
+        if (Math.random() < 0.35) {
+          window.GhostVFX?.spawnSpark(laser.x, laser.y2 - 2, '#fca5a5');
+        }
       }
       if (canDetect && laser.state === 'on') {
         const hitX = p.x + p.width > laser.x - 4 && p.x < laser.x + 4;
@@ -1235,6 +1217,9 @@
         ha.state = 'warning';
       } else {
         ha.state = 'venting';
+        if (Math.random() < 0.45) {
+          window.GhostVFX?.spawnDust(ha.x + Math.random() * ha.w, ha.y - 4, 1, 70, 'rgba(186, 230, 253, 0.55)');
+        }
       }
       if (canDetect && ha.state === 'venting') {
         const overAirlock = p.x + p.width > ha.x + 4 && p.x < ha.x + ha.w - 4;
@@ -1687,26 +1672,38 @@
       drawCommandStationBackdrop(gameCtx, w, h, floorY, gameState.elapsed);
     }
 
-    // Deck floor (metal walkway grating on Moon Base)
-    gameCtx.fillStyle = gameState.isMoonBase ? 'rgba(30, 41, 59, 0.95)' : 'rgba(18, 34, 66, 0.92)';
+    // Deck floor with procedural grating / rock texture
+    const patterns = window.GhostVFX?.ensurePatterns(gameCtx);
+    gameCtx.fillStyle = patterns
+      ? gameState.isAsteroidOutpost
+        ? patterns.rock
+        : patterns.grate
+      : gameState.isMoonBase
+        ? 'rgba(30, 41, 59, 0.95)'
+        : 'rgba(18, 34, 66, 0.92)';
     gameCtx.fillRect(0, floorY, w, h - floorY);
-    gameCtx.strokeStyle = gameState.isMoonBase ? 'rgba(148, 163, 184, 0.65)' : 'rgba(94, 194, 255, 0.5)';
+    if (patterns?.hazard && (gameState.isCargoBay || gameState.isCommandStation)) {
+      gameCtx.fillStyle = patterns.hazard;
+      gameCtx.fillRect(0, floorY, w, 6);
+    }
+    gameCtx.strokeStyle = gameState.isMoonBase ? 'rgba(186, 230, 253, 0.55)' : 'rgba(94, 194, 255, 0.55)';
     gameCtx.lineWidth = 2;
     gameCtx.beginPath();
     gameCtx.moveTo(0, floorY);
     gameCtx.lineTo(w, floorY);
     gameCtx.stroke();
 
-    if (gameState.isMoonBase) {
-      gameCtx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
-      gameCtx.lineWidth = 1;
-      for (let gx = 16; gx < w; gx += 24) {
-        gameCtx.beginPath();
-        gameCtx.moveTo(gx, floorY + 2);
-        gameCtx.lineTo(gx - 8, h);
-        gameCtx.stroke();
-      }
-    }
+    // Volumetric overhead lighting shafts
+    const shaftColor = gameState.isAlienGreenhouse
+      ? 'rgba(52, 211, 153, 0.08)'
+      : gameState.isAbandonedShip
+        ? gameState.terminalHacked
+          ? 'rgba(56, 189, 248, 0.09)'
+          : 'rgba(239, 68, 68, 0.07)'
+        : gameState.isAsteroidOutpost
+          ? 'rgba(251, 191, 36, 0.07)'
+          : 'rgba(125, 211, 252, 0.065)';
+    window.GhostVFX?.drawVolumetricLights(gameCtx, w, floorY, shaftColor, 3);
 
     // Training room safe-zone banner & control hints
     if (gameState.isTraining) {
@@ -1911,6 +1908,11 @@
 
     // Detailed side-view human astronaut
     drawAstronaut(gameCtx, p);
+
+    // Dynamic particles, electrical lightning arcs & cinematic vignette
+    window.GhostVFX?.drawParticles(gameCtx);
+    window.GhostVFX?.drawLightning(gameCtx, w, h);
+    window.GhostVFX?.drawVignette(gameCtx, w, h);
 
     // Red alert vignette flash
     if (gameState.alertTimer > 0) {
@@ -2232,21 +2234,33 @@
         };
 
     ctx.save();
+    // Dynamic soft contact shadow on the deck below the astronaut
+    const heightAboveFloor = Math.max(0, (gameState?.floorY ?? p.y) - p.y);
+    const shadowScale = Math.max(0.35, 1 - heightAboveFloor / 220);
+    ctx.fillStyle = `rgba(2, 6, 16, ${(0.42 * shadowScale).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.ellipse(p.x + p.width / 2, p.y + 1, 16 * shadowScale, 4.5 * shadowScale, 0, 0, Math.PI * 2);
+    ctx.fill();
+
     ctx.translate(p.x + p.width / 2, p.y);
-    ctx.scale(p.facing, 1);
+    const squashY = p.squash ?? 1;
+    const stretchX = 1 / squashY;
+    ctx.scale(p.facing * stretchX, squashY);
 
     if (p.ghostMode) {
-      ctx.globalAlpha = isWarning ? 0.58 : 0.42;
+      const shimmer = 0.36 + 0.08 * Math.sin((gameState?.elapsed || 0) * 10);
+      ctx.globalAlpha = isWarning ? 0.6 : shimmer;
       ctx.shadowColor = isWarning ? '#fbbf24' : '#38bdf8';
-      ctx.shadowBlur = 16;
+      ctx.shadowBlur = 18;
     }
 
-    // Compute pose parameters
-    let hipY = -21;
-    let torsoLean = 0;
+    // Smooth blended pose parameters
+    const cb = p.crouchBlend ?? (p.crouching ? 1 : 0);
+    let hipY = -21 + cb * 9;
+    let torsoLean = p.leanBlend ?? 0;
     let bob = 0;
     let legSwing = 0;
-    let kneeBend = 0.15;
+    let kneeBend = 0.15 + cb * 1.15;
     let armSwing = 0;
 
     if (!p.onGround) {
@@ -2256,24 +2270,19 @@
       legSwing = 0.55;
       kneeBend = 0.85;
       armSwing = -0.65;
-    } else if (p.crouching) {
+    } else if (cb > 0.5) {
       // Crouching pose
-      hipY = -12;
-      torsoLean = 0.28;
       legSwing = isMoving ? Math.sin(phase) * 0.28 : 0.42;
-      kneeBend = 1.35;
       armSwing = isMoving ? Math.sin(phase) * 0.2 : 0.35;
     } else if (p.running) {
       // Running pose
       bob = Math.abs(Math.sin(phase)) * -3.5;
-      torsoLean = 0.24;
       legSwing = Math.sin(phase) * 0.85;
       kneeBend = 0.55;
       armSwing = Math.sin(phase) * 0.85;
     } else if (isMoving) {
       // Walking pose
       bob = Math.abs(Math.sin(phase)) * -1.8;
-      torsoLean = 0.06;
       legSwing = Math.sin(phase) * 0.48;
       kneeBend = 0.25;
       armSwing = Math.sin(phase) * 0.45;
@@ -2371,20 +2380,25 @@
     keysDown.add(e.code);
 
     if (e.code === 'Space' && gameState?.player.onGround) {
-      gameState.player.vy = -540;
-      gameState.player.onGround = false;
-      playUiTone(520, 0.08);
+      const p = gameState.player;
+      p.vy = -540;
+      p.onGround = false;
+      p.squash = 1.16;
+      window.GhostAudio?.playJump();
+      window.GhostVFX?.spawnDust(p.x + p.width / 2, p.y, 6, 65);
     } else if (e.code === 'KeyG' && !e.repeat && gameState) {
       const p = gameState.player;
       p.ghostMode = !p.ghostMode;
       if (p.ghostMode) {
         p.ghostTimer = GHOST_DURATION_SEC;
         p.ghostWarned = false;
-        playUiTone(680, 0.09);
+        window.GhostAudio?.playGhostToggle(true);
+        window.GhostVFX?.spawnBurst(p.x + p.width / 2, p.y - 26, '#38bdf8', 16, 110);
       } else {
         p.ghostTimer = 0;
         p.ghostWarned = false;
-        playUiTone(440, 0.09);
+        window.GhostAudio?.playGhostToggle(false);
+        window.GhostVFX?.spawnBurst(p.x + p.width / 2, p.y - 26, '#bae6fd', 12, 85);
       }
     } else if (e.code === 'KeyE' && !e.repeat) {
       handleInteract();
