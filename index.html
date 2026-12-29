@@ -152,7 +152,7 @@
           </div>
           <div class="progress-meta">
             <span id="progress-count" class="progress-count">0 / 7 Completed</span>
-            <button id="reset-progress-btn" class="chip-btn" type="button">Reset Progress</button>
+            <button id="reset-progress-btn" class="chip-btn" type="button">Restart Game</button>
           </div>
         </div>
 
@@ -195,6 +195,30 @@
         Reach the Security Terminal and press E to hack it, then extract at the Airlock.
       </p>
     </section>
+
+    <!-- Mission / Campaign Completion Screen -->
+    <dialog id="dialog-complete" closedby="any" aria-labelledby="dialog-complete-title">
+      <div class="dialog-head">
+        <h1 id="dialog-complete-title">Mission Complete</h1>
+        <form method="dialog">
+          <button class="dialog-close" type="submit" aria-label="Close">Close</button>
+        </form>
+      </div>
+      <div class="dialog-body">
+        <p id="complete-banner" class="status-banner status-banner-success">
+          Level completed! Progress saved.
+        </p>
+        <ul id="complete-levels-summary" class="complete-summary-list" aria-label="Completed levels summary"></ul>
+      </div>
+      <div class="dialog-foot complete-actions">
+        <button id="complete-next-btn" class="btn-primary" type="button">Next Level</button>
+        <button id="complete-replay-btn" class="btn-secondary" type="button">Replay Level</button>
+        <button id="complete-restart-btn" class="btn-secondary" type="button">Restart Game</button>
+        <form method="dialog">
+          <button class="btn-secondary" type="submit" autofocus>Dashboard</button>
+        </form>
+      </div>
+    </dialog>
 
     <!-- Play / Mission Deployment Dialog -->
     <dialog id="dialog-play" closedby="any" aria-labelledby="dialog-play-title">

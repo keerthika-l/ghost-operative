@@ -846,6 +846,47 @@ input[type="checkbox"][switch] {
   font-size: 0.9rem;
 }
 
+.status-banner-success {
+  background: var(--color-success-bg);
+  border-color: var(--color-success-border);
+  color: #86efac;
+  font-weight: 600;
+}
+
+.complete-summary-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.complete-summary-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  background: rgba(14, 24, 48, 0.65);
+  border: 1px solid rgba(148, 202, 255, 0.14);
+  font-size: 0.85rem;
+}
+
+.complete-summary-item.is-completed {
+  border-color: var(--color-success-border);
+  background: var(--color-success-bg);
+}
+
+.complete-tick {
+  color: var(--color-success);
+  font-weight: 800;
+}
+
+.complete-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
 .deploy-readout {
   display: grid;
   gap: 0.5rem;

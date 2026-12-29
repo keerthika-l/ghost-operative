@@ -23,6 +23,13 @@
   const gameGhostTimer = document.getElementById('game-ghost-timer');
   const gamePrompt = document.getElementById('game-prompt');
   const exitGameBtn = document.getElementById('exit-game-btn');
+  const completeDialog = document.getElementById('dialog-complete');
+  const completeTitle = document.getElementById('dialog-complete-title');
+  const completeBanner = document.getElementById('complete-banner');
+  const completeLevelsSummary = document.getElementById('complete-levels-summary');
+  const completeNextBtn = document.getElementById('complete-next-btn');
+  const completeReplayBtn = document.getElementById('complete-replay-btn');
+  const completeRestartBtn = document.getElementById('complete-restart-btn');
 
   const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   const HOLD_DURATION_MS = 2600;
@@ -169,19 +176,13 @@
 
       const status = document.createElement('span');
       status.className = 'level-status';
-      status.textContent = isDone ? 'Completed' : 'Locked / Pending';
+      status.textContent = isDone ? 'Completed · Replay' : 'Play Level';
 
       btn.append(top, name, status);
       btn.addEventListener('click', () => {
-        if (completedLevels.has(level.id)) {
-          completedLevels.delete(level.id);
-          playUiTone(420, 0.07);
-        } else {
-          completedLevels.add(level.id);
-          playUiTone(760, 0.1);
-        }
-        saveProgress();
-        renderProgressTracker();
+        syncAmbientMusic();
+        playUiTone(620, 0.09);
+        startGameSession(level.id);
       });
 
       li.appendChild(btn);
@@ -465,9 +466,11 @@
   let activeLevel = LEVELS[0];
   let gameState = null;
 
-  function initGameState() {
-    const nextIncomplete = LEVELS.find((lvl) => !completedLevels.has(lvl.id)) || LEVELS[0];
-    activeLevel = nextIncomplete;
+  function initGameState(levelId = null) {
+    const chosen = levelId
+      ? LEVELS.find((lvl) => lvl.id === levelId)
+      : LEVELS.find((lvl) => !completedLevels.has(lvl.id)) || LEVELS[0];
+    activeLevel = chosen || LEVELS[0];
     gameLevelLabel.textContent = `${activeLevel.code} // ${activeLevel.name.toUpperCase()}`;
     gameGhostTimer.hidden = true;
     gameGhostTimer.classList.remove('is-warning');
@@ -783,12 +786,12 @@
     }
   }
 
-  function startGameSession() {
+  function startGameSession(levelId = null) {
     dashboard.hidden = true;
     gameView.hidden = false;
     gameActive = true;
     keysDown.clear();
-    gameState = initGameState();
+    gameState = initGameState(levelId);
     resizeGameCanvas();
     gamePrompt.textContent = gameState.isTraining
       ? 'Camera Practice: Use Ghost Mode (G) to pass the slow CCTV camera, then become visible to activate the Switch (E) and exit!'
@@ -1037,17 +1040,70 @@
       }
       if (!gameState.extracted) {
         gameState.extracted = true;
-        completedLevels.add(activeLevel.id);
+        const finishedLevel = activeLevel;
+        completedLevels.add(finishedLevel.id);
         saveProgress();
         renderProgressTracker();
         playUiTone(920, 0.16);
         gamePrompt.textContent = gameState.isCommandStation
           ? 'MISSION ACCOMPLISHED — Escaped the Command Station!'
-          : `${activeLevel.code} Completed! Returning to Dashboard...`;
+          : `${finishedLevel.code} Completed!`;
         window.setTimeout(() => {
           if (gameActive) stopGameSession();
-        }, 900);
+          showCompletionScreen(finishedLevel);
+        }, 700);
       }
+    }
+  }
+
+  function showCompletionScreen(finishedLevel) {
+    const allDone = completedLevels.size === LEVELS.length;
+    const nextLevel = LEVELS.find((lvl) => lvl.id > finishedLevel.id)
+      || LEVELS.find((lvl) => !completedLevels.has(lvl.id));
+
+    completeTitle.textContent = allDone ? 'Campaign Complete' : 'Mission Complete';
+    completeBanner.textContent = allDone
+      ? `All 7 levels cleared! You escaped ${finishedLevel.name} and completed Ghost Operative.`
+      : `${finishedLevel.code} — ${finishedLevel.name} completed! (${completedLevels.size} / ${LEVELS.length})`;
+
+    const rows = LEVELS.map((lvl) => {
+      const done = completedLevels.has(lvl.id);
+      const li = document.createElement('li');
+      li.className = done ? 'complete-summary-item is-completed' : 'complete-summary-item';
+
+      const label = document.createElement('span');
+      label.textContent = `${lvl.code}: ${lvl.name}`;
+
+      const mark = document.createElement('span');
+      mark.className = done ? 'complete-tick' : '';
+      mark.textContent = done ? '✓ Completed' : 'Pending';
+
+      li.append(label, mark);
+      return li;
+    });
+    completeLevelsSummary.replaceChildren(...rows);
+
+    completeNextBtn.hidden = !nextLevel;
+    completeNextBtn.onclick = () => {
+      completeDialog.close();
+      if (nextLevel) startGameSession(nextLevel.id);
+    };
+
+    completeReplayBtn.onclick = () => {
+      completeDialog.close();
+      startGameSession(finishedLevel.id);
+    };
+
+    completeRestartBtn.onclick = () => {
+      completedLevels.clear();
+      saveProgress();
+      renderProgressTracker();
+      completeDialog.close();
+      startGameSession(1);
+    };
+
+    if (!completeDialog.open) {
+      completeDialog.showModal();
     }
   }
 
