@@ -737,7 +737,9 @@
           gameState.hazardAirlocks[1].x = cssW * 0.64;
           gameState.hazardAirlocks[1].y = gameState.floorY;
         }
-        gameState.cameras = [];
+        gameState.cameras = [
+          { x: cssW * 0.45, y: 26, baseAngle: Math.PI * 0.5, sweep: 0.46, speed: 1.25, offset: 0.5, range: Math.min(210, gameState.floorY - 30), fov: 0.34, alerted: false },
+        ];
         gameState.guards = [];
         gameState.drones = [];
         gameState.lasers = [];
@@ -770,7 +772,7 @@
             : gameState.isAlienGreenhouse
               ? 'Alien Greenhouse (Hard): Avoid toxic plants and scanning drones, then activate BOTH Switches (E) to unlock the door!'
               : gameState.isCargoBay
-                ? 'Cargo Bay (Hard): Climb stacked crates and moving lifts, avoid venting floor airlocks, and activate the Switch (E)!'
+                ? 'Cargo Bay — Timed Crossing: Plan Ghost Mode (G) across the moving lifts & camera, avoid venting airlocks, then press E at the Switch!'
                 : 'Move with A/D or Arrows, R to Run, Space to Jump, S to Crouch. Activate the Switch (E).';
 
     if (gameRafId !== null) window.cancelAnimationFrame(gameRafId);
