@@ -517,24 +517,33 @@
           ],
       terminal: isTraining
         ? { x: 620, y: 204, w: 26, h: 36 }
-        : { x: 500, y: 186, w: 26, h: 36 },
+        : isAsteroidOutpost
+          ? null
+          : { x: 500, y: 186, w: 26, h: 36 },
       item: isTraining
         ? { x: 455, y: 226, r: 10 }
-        : { x: 280, y: 218, r: 10 },
+        : isAsteroidOutpost
+          ? { x: 495, y: 168, r: 11, isKeycard: true }
+          : { x: 280, y: 218, r: 10 },
       door: { x: 755, y: 304, w: 18, h: 84, openProgress: 0 },
       airlock: { x: 820, y: 304, w: 46, h: 72 },
       cameras: isTraining
-        ? [{ x: 430, y: 26, baseAngle: Math.PI * 0.5, sweep: 0.36, speed: 0.55, range: 170, fov: 0.32, alerted: false }]
+        ? [{ x: 430, y: 26, baseAngle: Math.PI * 0.5, sweep: 0.36, speed: 0.55, offset: 0, range: 170, fov: 0.32, alerted: false }]
         : isMoonBase
           ? []
-          : [{ x: 360, y: 26, baseAngle: Math.PI * 0.5, sweep: 0.42, speed: 1.35, range: 175, fov: 0.36, alerted: false }],
-      guards: isTraining || isMoonBase
+          : isAsteroidOutpost
+            ? [
+                { x: 285, y: 26, baseAngle: Math.PI * 0.5, sweep: 0.48, speed: 0.9, offset: 0, range: 185, fov: 0.34, alerted: false },
+                { x: 585, y: 26, baseAngle: Math.PI * 0.5, sweep: 0.34, speed: 1.75, offset: 1.9, range: 175, fov: 0.3, alerted: false },
+              ]
+            : [{ x: 360, y: 26, baseAngle: Math.PI * 0.5, sweep: 0.42, speed: 1.35, offset: 0, range: 175, fov: 0.36, alerted: false }],
+      guards: isTraining || isMoonBase || isAsteroidOutpost
         ? []
         : [{ x: 390, y: 304, minX: 340, maxX: 540, speed: 78, dir: 1, range: 115, alerted: false }],
-      drones: isTraining || isMoonBase
+      drones: isTraining || isMoonBase || isAsteroidOutpost
         ? []
         : [{ x: 620, y: 120, minX: 560, maxX: 720, speed: 92, dir: 1, baseY: 120, bobPhase: 0, alerted: false }],
-      lasers: isTraining
+      lasers: isTraining || isAsteroidOutpost
         ? []
         : isMoonBase
           ? [{ x: 430, y1: 120, y2: 304, cycle: 4.8, offset: 0, state: 'off' }]
@@ -594,6 +603,22 @@
         gameState.lasers[0].y1 = Math.max(40, gameState.floorY - 170);
         gameState.lasers[0].y2 = gameState.floorY;
       }
+    } else if (gameState.isAsteroidOutpost) {
+      gameState.platforms = [
+        { x: cssW * 0.22, y: gameState.floorY - 64, w: cssW * 0.16, h: 12 },
+        { x: cssW * 0.45, y: gameState.floorY - 114, w: cssW * 0.18, h: 12 },
+        { x: cssW * 0.68, y: gameState.floorY - 64, w: cssW * 0.13, h: 12 },
+      ];
+      gameState.item = { x: cssW * 0.54, y: gameState.floorY - 134, r: 11, isKeycard: true };
+      gameState.terminal = null;
+      if (gameState.cameras[0]) {
+        gameState.cameras[0].x = cssW * 0.31;
+        gameState.cameras[0].range = Math.min(190, gameState.floorY - 35);
+      }
+      if (gameState.cameras[1]) {
+        gameState.cameras[1].x = cssW * 0.65;
+        gameState.cameras[1].range = Math.min(185, gameState.floorY - 35);
+      }
     } else {
       gameState.platforms = [
         { x: cssW * 0.24, y: gameState.floorY - 68, w: cssW * 0.16, h: 12 },
@@ -648,7 +673,7 @@
       : gameState.isMoonBase
         ? 'Moon Base (Easy): Wait at the Safe Spot, cross the slow laser when clear, and press E at the Switch to open the exit!'
         : gameState.isAsteroidOutpost
-          ? 'Asteroid Outpost (Medium): Navigate the rock-hewn mining station, dodge patrols & lasers, and press E at the Switch.'
+          ? 'Asteroid Outpost (Medium): Avoid the two patrolling cameras, collect the Keycard (E while visible), and unlock the exit!'
           : 'Move with A/D or Arrows, R to Run, Space to Jump, S to Crouch. Activate the Switch (E).';
 
     if (gameRafId !== null) window.cancelAnimationFrame(gameRafId);
@@ -785,15 +810,20 @@
     if (!gameState.itemCollected && nearItem) {
       gameState.itemCollected = true;
       playUiTone(880, 0.1);
-      gamePrompt.textContent = gameState.terminalHacked
-        ? 'Data Core collected! Head to the Extraction Airlock and press E.'
-        : 'Data Core collected! Now activate the Security Switch (E) on the upper platform.';
+      if (item.isKeycard) {
+        gameState.terminalHacked = true;
+        gamePrompt.textContent = 'Keycard collected! Exit unlocked — head to the Extraction Airlock and press E.';
+      } else {
+        gamePrompt.textContent = gameState.terminalHacked
+          ? 'Data Core collected! Head to the Extraction Airlock and press E.'
+          : 'Data Core collected! Now activate the Security Switch (E) on the upper platform.';
+      }
       return;
     }
 
     const term = gameState.terminal;
-    const nearTerm = Math.abs(px - (term.x + term.w / 2)) < 54 && Math.abs(py - term.y) < 48;
-    if (!gameState.terminalHacked && nearTerm) {
+    const nearTerm = term && Math.abs(px - (term.x + term.w / 2)) < 54 && Math.abs(py - term.y) < 48;
+    if (term && !gameState.terminalHacked && nearTerm) {
       gameState.terminalHacked = true;
       playUiTone(820, 0.12);
       gamePrompt.textContent = 'Switch activated! Head to the Extraction Airlock on the right and press E.';
@@ -805,7 +835,9 @@
     if (nearLock) {
       if (!gameState.terminalHacked) {
         playUiTone(320, 0.1);
-        gamePrompt.textContent = 'Airlock sealed. Activate the Security Switch first (E).';
+        gamePrompt.textContent = gameState.isAsteroidOutpost
+          ? 'Exit locked. Collect the Keycard first (E while visible).'
+          : 'Airlock sealed. Activate the Security Switch first (E).';
         return;
       }
       if (!gameState.extracted) {
@@ -848,7 +880,7 @@
 
     // CCTV Cameras
     for (const cam of gameState.cameras) {
-      const angle = cam.baseAngle + Math.sin(gameState.elapsed * cam.speed) * cam.sweep;
+      const angle = cam.baseAngle + Math.sin((gameState.elapsed + (cam.offset || 0)) * cam.speed) * cam.sweep;
       cam.currentAngle = angle;
       cam.alerted = false;
       if (canDetect) {
@@ -1216,32 +1248,52 @@
       drawDrone(gameCtx, drone);
     }
 
-    // Collectible Item (Data Core)
+    // Collectible Item (Data Core or Keycard)
     if (!gameState.itemCollected) {
-      const { x: ix, y: iy, r: ir } = gameState.item;
+      const { x: ix, y: iy, r: ir, isKeycard } = gameState.item;
       gameCtx.save();
-      gameCtx.fillStyle = '#fbbf24';
-      gameCtx.shadowColor = '#f59e0b';
-      gameCtx.shadowBlur = 10;
-      gameCtx.beginPath();
-      gameCtx.moveTo(ix, iy - ir);
-      gameCtx.lineTo(ix + ir, iy);
-      gameCtx.lineTo(ix, iy + ir);
-      gameCtx.lineTo(ix - ir, iy);
-      gameCtx.closePath();
-      gameCtx.fill();
+      if (isKeycard) {
+        gameCtx.fillStyle = '#38bdf8';
+        gameCtx.shadowColor = '#0ea5e9';
+        gameCtx.shadowBlur = 10;
+        gameCtx.beginPath();
+        gameCtx.roundRect(ix - 13, iy - 9, 26, 18, 3);
+        gameCtx.fill();
+        gameCtx.fillStyle = '#071022';
+        gameCtx.fillRect(ix - 10, iy - 4, 20, 4);
+        gameCtx.fillStyle = '#fde68a';
+        gameCtx.fillRect(ix - 10, iy + 2, 7, 4);
+        gameCtx.shadowBlur = 0;
+        gameCtx.fillStyle = '#bae6fd';
+        gameCtx.font = '700 9px sans-serif';
+        gameCtx.textAlign = 'center';
+        gameCtx.fillText('KEYCARD', ix, iy - 13);
+      } else {
+        gameCtx.fillStyle = '#fbbf24';
+        gameCtx.shadowColor = '#f59e0b';
+        gameCtx.shadowBlur = 10;
+        gameCtx.beginPath();
+        gameCtx.moveTo(ix, iy - ir);
+        gameCtx.lineTo(ix + ir, iy);
+        gameCtx.lineTo(ix, iy + ir);
+        gameCtx.lineTo(ix - ir, iy);
+        gameCtx.closePath();
+        gameCtx.fill();
+      }
       gameCtx.restore();
     }
 
     // Security Switch / Terminal
-    gameCtx.fillStyle = gameState.terminalHacked ? '#22c55e' : '#38bdf8';
-    gameCtx.beginPath();
-    gameCtx.roundRect(terminal.x, terminal.y - terminal.h, terminal.w, terminal.h, 3);
-    gameCtx.fill();
-    gameCtx.fillStyle = '#071022';
-    gameCtx.fillRect(terminal.x + 4, terminal.y - terminal.h + 5, terminal.w - 8, 12);
-    gameCtx.fillStyle = gameState.terminalHacked ? '#86efac' : '#bae6fd';
-    gameCtx.fillRect(terminal.x + 6, terminal.y - terminal.h + 22, terminal.w - 12, 4);
+    if (terminal) {
+      gameCtx.fillStyle = gameState.terminalHacked ? '#22c55e' : '#38bdf8';
+      gameCtx.beginPath();
+      gameCtx.roundRect(terminal.x, terminal.y - terminal.h, terminal.w, terminal.h, 3);
+      gameCtx.fill();
+      gameCtx.fillStyle = '#071022';
+      gameCtx.fillRect(terminal.x + 4, terminal.y - terminal.h + 5, terminal.w - 8, 12);
+      gameCtx.fillStyle = gameState.terminalHacked ? '#86efac' : '#bae6fd';
+      gameCtx.fillRect(terminal.x + 6, terminal.y - terminal.h + 22, terminal.w - 12, 4);
+    }
 
     // Blast Door
     drawDoor(gameCtx, door, gameState.terminalHacked);
