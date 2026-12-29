@@ -526,7 +526,9 @@
         ? { x: 455, y: 226, r: 10 }
         : isAsteroidOutpost
           ? { x: 495, y: 168, r: 11, isKeycard: true }
-          : { x: 280, y: 218, r: 10 },
+          : isAbandonedShip
+            ? { x: 280, y: 218, r: 11, isPowerCell: true }
+            : { x: 280, y: 218, r: 10 },
       door: { x: 755, y: 304, w: 18, h: 84, openProgress: 0 },
       airlock: { x: 820, y: 304, w: 46, h: 72 },
       cameras: isTraining
@@ -636,7 +638,12 @@
         { x: cssW * 0.68, y: gameState.floorY - 68, w: cssW * 0.13, h: 12 },
       ];
       gameState.terminal = { x: cssW * 0.54, y: gameState.floorY - 122, w: 26, h: 36 };
-      gameState.item = { x: cssW * 0.32, y: gameState.floorY - 86, r: 10 };
+      gameState.item = {
+        x: cssW * 0.32,
+        y: gameState.floorY - 86,
+        r: 11,
+        isPowerCell: gameState.isAbandonedShip,
+      };
       if (gameState.cameras[0]) {
         gameState.cameras[0].x = cssW * 0.41;
       }
@@ -685,7 +692,7 @@
         : gameState.isAsteroidOutpost
           ? 'Asteroid Outpost (Medium): Avoid the two patrolling cameras, collect the Keycard (E while visible), and unlock the exit!'
           : gameState.isAbandonedShip
-            ? 'Abandoned Ship (Medium): Navigate the dim hull past danger lights, pipes, and security to activate the Switch (E).'
+            ? 'Abandoned Ship (Medium): Find the Power Cell (E while visible), restore ship power at the Switch, and activate the Airlock!'
             : 'Move with A/D or Arrows, R to Run, Space to Jump, S to Crouch. Activate the Switch (E).';
 
     if (gameRafId !== null) window.cancelAnimationFrame(gameRafId);
@@ -825,6 +832,8 @@
       if (item.isKeycard) {
         gameState.terminalHacked = true;
         gamePrompt.textContent = 'Keycard collected! Exit unlocked — head to the Extraction Airlock and press E.';
+      } else if (item.isPowerCell) {
+        gamePrompt.textContent = 'Power Cell collected! Bring it to the Power Relay Switch (E while visible) to restore ship power.';
       } else {
         gamePrompt.textContent = gameState.terminalHacked
           ? 'Data Core collected! Head to the Extraction Airlock and press E.'
@@ -836,9 +845,16 @@
     const term = gameState.terminal;
     const nearTerm = term && Math.abs(px - (term.x + term.w / 2)) < 54 && Math.abs(py - term.y) < 48;
     if (term && !gameState.terminalHacked && nearTerm) {
+      if (gameState.isAbandonedShip && !gameState.itemCollected) {
+        playUiTone(260, 0.1);
+        gamePrompt.textContent = 'Power Cell required! Find and collect the Power Cell first (E while visible).';
+        return;
+      }
       gameState.terminalHacked = true;
       playUiTone(820, 0.12);
-      gamePrompt.textContent = 'Switch activated! Head to the Extraction Airlock on the right and press E.';
+      gamePrompt.textContent = gameState.isAbandonedShip
+        ? 'Ship power restored! Activate the Extraction Airlock (E while visible)!'
+        : 'Switch activated! Head to the Extraction Airlock on the right and press E.';
       return;
     }
 
@@ -1336,9 +1352,9 @@
       drawDrone(gameCtx, drone);
     }
 
-    // Collectible Item (Data Core or Keycard)
+    // Collectible Item (Data Core, Keycard, or Power Cell)
     if (!gameState.itemCollected) {
-      const { x: ix, y: iy, r: ir, isKeycard } = gameState.item;
+      const { x: ix, y: iy, r: ir, isKeycard, isPowerCell } = gameState.item;
       gameCtx.save();
       if (isKeycard) {
         gameCtx.fillStyle = '#38bdf8';
@@ -1356,6 +1372,22 @@
         gameCtx.font = '700 9px sans-serif';
         gameCtx.textAlign = 'center';
         gameCtx.fillText('KEYCARD', ix, iy - 13);
+      } else if (isPowerCell) {
+        gameCtx.fillStyle = '#22c55e';
+        gameCtx.shadowColor = '#10b981';
+        gameCtx.shadowBlur = 12;
+        gameCtx.beginPath();
+        gameCtx.roundRect(ix - 9, iy - 12, 18, 24, 4);
+        gameCtx.fill();
+        gameCtx.fillStyle = '#bbf7d0';
+        gameCtx.fillRect(ix - 4, iy - 15, 8, 4);
+        gameCtx.fillStyle = '#052e16';
+        gameCtx.fillRect(ix - 5, iy - 5, 10, 10);
+        gameCtx.shadowBlur = 0;
+        gameCtx.fillStyle = '#86efac';
+        gameCtx.font = '700 9px sans-serif';
+        gameCtx.textAlign = 'center';
+        gameCtx.fillText('POWER CELL', ix, iy - 18);
       } else {
         gameCtx.fillStyle = '#fbbf24';
         gameCtx.shadowColor = '#f59e0b';
