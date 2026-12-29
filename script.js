@@ -32,7 +32,7 @@
   const LEVELS = [
     { id: 1, code: 'LVL 01', name: 'Training Deck (Easy)' },
     { id: 2, code: 'LVL 02', name: 'Moon Base (Easy)' },
-    { id: 3, code: 'LVL 03', name: 'Orbital Breach' },
+    { id: 3, code: 'LVL 03', name: 'Asteroid Outpost (Medium)' },
     { id: 4, code: 'LVL 04', name: 'Silent Reactor' },
     { id: 5, code: 'LVL 05', name: 'Aegis Spire' },
     { id: 6, code: 'LVL 06', name: 'Void Dreadnought' },
@@ -474,6 +474,7 @@
 
     const isTraining = activeLevel.id === 1;
     const isMoonBase = activeLevel.id === 2;
+    const isAsteroidOutpost = activeLevel.id === 3;
 
     return {
       width: 900,
@@ -481,6 +482,7 @@
       floorY: 304,
       isTraining,
       isMoonBase,
+      isAsteroidOutpost,
       elapsed: 0,
       alertTimer: 0,
       terminalHacked: false,
@@ -645,7 +647,9 @@
       ? 'Camera Practice: Use Ghost Mode (G) to pass the slow CCTV camera, then become visible to activate the Switch (E) and exit!'
       : gameState.isMoonBase
         ? 'Moon Base (Easy): Wait at the Safe Spot, cross the slow laser when clear, and press E at the Switch to open the exit!'
-        : 'Move with A/D or Arrows, R to Run, Space to Jump, S to Crouch. Activate the Switch (E).';
+        : gameState.isAsteroidOutpost
+          ? 'Asteroid Outpost (Medium): Navigate the rock-hewn mining station, dodge patrols & lasers, and press E at the Switch.'
+          : 'Move with A/D or Arrows, R to Run, Space to Jump, S to Crouch. Activate the Switch (E).';
 
     if (gameRafId !== null) window.cancelAnimationFrame(gameRafId);
     let lastTime = performance.now();
@@ -1022,12 +1026,108 @@
     ctx.restore();
   }
 
+  function drawAsteroidBackdrop(ctx, w, h, floorY, elapsed) {
+    ctx.save();
+
+    // Deep cavern background
+    ctx.fillStyle = 'rgba(20, 16, 18, 0.84)';
+    ctx.fillRect(0, 0, w, floorY);
+
+    // Jagged asteroid rock ceiling & side walls
+    ctx.fillStyle = '#292226';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(w, 0);
+    ctx.lineTo(w, 56);
+    ctx.lineTo(w * 0.84, 34);
+    ctx.lineTo(w * 0.68, 50);
+    ctx.lineTo(w * 0.52, 26);
+    ctx.lineTo(w * 0.34, 48);
+    ctx.lineTo(w * 0.16, 30);
+    ctx.lineTo(0, 52);
+    ctx.closePath();
+    ctx.fill();
+
+    // Side rock buttresses
+    ctx.fillStyle = '#332a2f';
+    ctx.beginPath();
+    ctx.moveTo(0, 48);
+    ctx.lineTo(26, 95);
+    ctx.lineTo(14, 180);
+    ctx.lineTo(28, floorY);
+    ctx.lineTo(0, floorY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Steel mining support I-beams
+    ctx.fillStyle = '#475569';
+    for (const bx of [w * 0.22, w * 0.5, w * 0.78]) {
+      ctx.fillRect(bx - 5, 34, 10, floorY - 34);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(bx - 7, floorY - 24, 14, 5);
+      ctx.fillStyle = '#475569';
+    }
+
+    // Mining Machinery: rotating ore crusher gear on the left-center
+    const gearX = w * 0.15;
+    const gearY = floorY - 72;
+    ctx.save();
+    ctx.translate(gearX, gearY);
+    ctx.rotate(elapsed * 0.8);
+    ctx.fillStyle = '#52525b';
+    ctx.beginPath();
+    ctx.arc(0, 0, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#71717a';
+    for (let i = 0; i < 8; i++) {
+      ctx.rotate(Math.PI / 4);
+      ctx.fillRect(-4, -27, 8, 8);
+    }
+    ctx.fillStyle = '#f59e0b';
+    ctx.beginPath();
+    ctx.arc(0, 0, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Mining Machinery: overhead drill rig on the right-center
+    const drillX = w * 0.71;
+    ctx.fillStyle = '#3f3f46';
+    ctx.fillRect(drillX - 18, 42, 36, 26);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(drillX - 14, 50, 28, 6);
+    ctx.fillStyle = '#a1a1aa';
+    ctx.beginPath();
+    ctx.moveTo(drillX - 10, 68);
+    ctx.lineTo(drillX + 10, 68);
+    ctx.lineTo(drillX, 102);
+    ctx.closePath();
+    ctx.fill();
+
+    // Asteroid Outpost badge
+    ctx.fillStyle = 'rgba(245, 158, 11, 0.16)';
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(16, 10, 232, 22, 999);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fde68a';
+    ctx.font = '700 10px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('ASTEROID OUTPOST // MINING SECTOR', 28, 21);
+
+    ctx.restore();
+  }
+
   function drawGame() {
     const { width: w, height: h, floorY, platforms, terminal, door, airlock, player: p } = gameState;
     gameCtx.clearRect(0, 0, w, h);
 
     if (gameState.isMoonBase) {
       drawMoonBaseBackdrop(gameCtx, w, h, floorY);
+    } else if (gameState.isAsteroidOutpost) {
+      drawAsteroidBackdrop(gameCtx, w, h, floorY, gameState.elapsed);
     }
 
     // Deck floor (metal walkway grating on Moon Base)
