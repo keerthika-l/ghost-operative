@@ -34,7 +34,7 @@
     { id: 2, code: 'LVL 02', name: 'Moon Base (Easy)' },
     { id: 3, code: 'LVL 03', name: 'Asteroid Outpost (Medium)' },
     { id: 4, code: 'LVL 04', name: 'Abandoned Ship (Medium)' },
-    { id: 5, code: 'LVL 05', name: 'Aegis Spire' },
+    { id: 5, code: 'LVL 05', name: 'Alien Greenhouse (Hard)' },
     { id: 6, code: 'LVL 06', name: 'Void Dreadnought' },
     { id: 7, code: 'LVL 07', name: 'Omega Extraction' },
   ];
@@ -476,6 +476,7 @@
     const isMoonBase = activeLevel.id === 2;
     const isAsteroidOutpost = activeLevel.id === 3;
     const isAbandonedShip = activeLevel.id === 4;
+    const isAlienGreenhouse = activeLevel.id === 5;
 
     return {
       width: 900,
@@ -485,6 +486,7 @@
       isMoonBase,
       isAsteroidOutpost,
       isAbandonedShip,
+      isAlienGreenhouse,
       elapsed: 0,
       alertTimer: 0,
       terminalHacked: false,
@@ -546,7 +548,12 @@
         : [{ x: 390, y: 304, minX: 340, maxX: 540, speed: 78, dir: 1, range: 115, alerted: false }],
       drones: isTraining || isMoonBase || isAsteroidOutpost
         ? []
-        : [{ x: 620, y: 120, minX: 560, maxX: 720, speed: 92, dir: 1, baseY: 120, bobPhase: 0, alerted: false }],
+        : isAlienGreenhouse
+          ? [
+              { x: 300, y: 120, minX: 220, maxX: 460, speed: 108, dir: 1, baseY: 120, bobPhase: 0, alerted: false },
+              { x: 640, y: 135, minX: 480, maxX: 730, speed: 122, dir: -1, baseY: 135, bobPhase: 1.8, alerted: false },
+            ]
+          : [{ x: 620, y: 120, minX: 560, maxX: 720, speed: 92, dir: 1, baseY: 120, bobPhase: 0, alerted: false }],
       lasers: isTraining || isAsteroidOutpost
         ? []
         : isMoonBase
@@ -656,11 +663,19 @@
         }
       }
       if (gameState.drones[0]) {
-        gameState.drones[0].minX = cssW * 0.62;
-        gameState.drones[0].maxX = cssW - 155;
+        gameState.drones[0].minX = gameState.isAlienGreenhouse ? cssW * 0.22 : cssW * 0.62;
+        gameState.drones[0].maxX = gameState.isAlienGreenhouse ? cssW * 0.5 : cssW - 155;
         gameState.drones[0].baseY = Math.max(76, gameState.floorY - 190);
         if (gameState.drones[0].x < gameState.drones[0].minX || gameState.drones[0].x > gameState.drones[0].maxX) {
           gameState.drones[0].x = gameState.drones[0].minX + 10;
+        }
+      }
+      if (gameState.drones[1]) {
+        gameState.drones[1].minX = cssW * 0.52;
+        gameState.drones[1].maxX = cssW - 155;
+        gameState.drones[1].baseY = Math.max(88, gameState.floorY - 175);
+        if (gameState.drones[1].x < gameState.drones[1].minX || gameState.drones[1].x > gameState.drones[1].maxX) {
+          gameState.drones[1].x = gameState.drones[1].minX + 10;
         }
       }
       if (gameState.lasers[0]) {
@@ -693,7 +708,9 @@
           ? 'Asteroid Outpost (Medium): Avoid the two patrolling cameras, collect the Keycard (E while visible), and unlock the exit!'
           : gameState.isAbandonedShip
             ? 'Abandoned Ship (Medium): Find the Power Cell (E while visible), restore ship power at the Switch, and activate the Airlock!'
-            : 'Move with A/D or Arrows, R to Run, Space to Jump, S to Crouch. Activate the Switch (E).';
+            : gameState.isAlienGreenhouse
+              ? 'Alien Greenhouse (Hard): Slip past the scanning drones through the humid mist and activate the Switch (E).'
+              : 'Move with A/D or Arrows, R to Run, Space to Jump, S to Crouch. Activate the Switch (E).';
 
     if (gameRafId !== null) window.cancelAnimationFrame(gameRafId);
     let lastTime = performance.now();
@@ -1254,6 +1271,91 @@
     ctx.restore();
   }
 
+  function drawGreenhouseBackdrop(ctx, w, h, floorY, elapsed) {
+    ctx.save();
+
+    // Translucent glass dome tint
+    ctx.fillStyle = 'rgba(6, 28, 28, 0.58)';
+    ctx.fillRect(0, 0, w, floorY);
+
+    // Glass dome structural ribs & panes
+    ctx.strokeStyle = 'rgba(110, 231, 183, 0.28)';
+    ctx.lineWidth = 3;
+    for (let gx = 90; gx < w; gx += 150) {
+      ctx.beginPath();
+      ctx.moveTo(gx, 0);
+      ctx.quadraticCurveTo(gx + 22, floorY * 0.45, gx, floorY);
+      ctx.stroke();
+    }
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, 48);
+    ctx.lineTo(w, 48);
+    ctx.stroke();
+
+    // Unusual bioluminescent alien plants along the habitat floor
+    const plants = [
+      { x: w * 0.14, h: 64, color: '#2dd4bf', bulb: '#a7f3d0' },
+      { x: w * 0.38, h: 78, color: '#c084fc', bulb: '#f0abfc' },
+      { x: w * 0.62, h: 56, color: '#34d399', bulb: '#6ee7b7' },
+      { x: w * 0.82, h: 70, color: '#38bdf8', bulb: '#bae6fd' },
+    ];
+    for (const pl of plants) {
+      const sway = Math.sin(elapsed * 1.4 + pl.x * 0.02) * 6;
+      ctx.strokeStyle = pl.color;
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(pl.x, floorY);
+      ctx.quadraticCurveTo(pl.x + sway, floorY - pl.h * 0.5, pl.x + sway * 1.3, floorY - pl.h);
+      ctx.stroke();
+
+      // Glowing spore bulb
+      ctx.fillStyle = pl.bulb;
+      ctx.beginPath();
+      ctx.arc(pl.x + sway * 1.3, floorY - pl.h, 8, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Side fronds
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(pl.x + sway * 0.4, floorY - pl.h * 0.35);
+      ctx.quadraticCurveTo(pl.x - 16, floorY - pl.h * 0.48, pl.x - 22, floorY - pl.h * 0.38);
+      ctx.moveTo(pl.x + sway * 0.6, floorY - pl.h * 0.55);
+      ctx.quadraticCurveTo(pl.x + 18, floorY - pl.h * 0.68, pl.x + 24, floorY - pl.h * 0.58);
+      ctx.stroke();
+    }
+
+    // Humid drifting mist layers
+    for (let m = 0; m < 3; m++) {
+      const mx = ((elapsed * (18 + m * 7) + m * 260) % (w + 240)) - 120;
+      const my = floorY - 22 - m * 36;
+      const grad = ctx.createRadialGradient(mx, my, 10, mx, my, 150);
+      grad.addColorStop(0, 'rgba(110, 231, 183, 0.16)');
+      grad.addColorStop(1, 'rgba(110, 231, 183, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(mx, my, 150, 34, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Alien Greenhouse badge
+    ctx.fillStyle = 'rgba(16, 185, 129, 0.16)';
+    ctx.strokeStyle = 'rgba(52, 211, 153, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(16, 10, 224, 22, 999);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#a7f3d0';
+    ctx.font = '700 10px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('ALIEN GREENHOUSE // BIO-DOME 05', 28, 21);
+
+    ctx.restore();
+  }
+
   function drawGame() {
     const { width: w, height: h, floorY, platforms, terminal, door, airlock, player: p } = gameState;
     gameCtx.clearRect(0, 0, w, h);
@@ -1264,6 +1366,8 @@
       drawAsteroidBackdrop(gameCtx, w, h, floorY, gameState.elapsed);
     } else if (gameState.isAbandonedShip) {
       drawAbandonedShipBackdrop(gameCtx, w, h, floorY, gameState.elapsed, gameState.debris);
+    } else if (gameState.isAlienGreenhouse) {
+      drawGreenhouseBackdrop(gameCtx, w, h, floorY, gameState.elapsed);
     }
 
     // Deck floor (metal walkway grating on Moon Base)
