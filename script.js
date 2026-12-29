@@ -2,11 +2,41 @@
   const canvas = document.getElementById('starfield');
   const ctx = canvas.getContext('2d');
   const titleCard = document.getElementById('title-card');
+  const dashboard = document.getElementById('dashboard');
   const replayBtn = document.getElementById('replay-btn');
+  const quickSoundBtn = document.getElementById('quick-sound-btn');
+  const playBtn = document.getElementById('play-btn');
+  const testSoundBtn = document.getElementById('test-sound-btn');
+  const resetOptionsBtn = document.getElementById('reset-options-btn');
+  const deployReadout = document.getElementById('deploy-readout');
 
   const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const HOLD_DURATION_MS = 2800;
+  const HOLD_DURATION_MS = 2600;
+  const STORAGE_KEY = 'ghost-operative-config-v1';
 
+  const DEFAULT_CONFIG = {
+    graphics: 'high',
+    sensitivity: 50,
+    hudOpacity: 90,
+    screenShake: true,
+    invertY: false,
+    showTelemetry: true,
+    soundEnabled: true,
+    masterVolume: 80,
+    musicVolume: 65,
+    sfxVolume: 85,
+    commsVolume: 90,
+    mode: 'Infiltration',
+    difficulty: 'Operative',
+    sector: 'Orbital Station',
+    loadout: 'Phantom SMG',
+    enemyDensity: 'Standard',
+    ironman: false,
+    friendlyFire: false,
+    cloakHints: true,
+  };
+
+  let config = loadConfig();
   let stars = [];
   let width = 0;
   let height = 0;
@@ -15,6 +45,25 @@
   let fadeTimerId = null;
   let sequenceToken = 0;
   let supportsDisplayTransition;
+  let audioCtx = null;
+
+  function loadConfig() {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (!saved) return { ...DEFAULT_CONFIG };
+      return { ...DEFAULT_CONFIG, ...JSON.parse(saved) };
+    } catch {
+      return { ...DEFAULT_CONFIG };
+    }
+  }
+
+  function saveConfig() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+    } catch {
+      // Ignore storage errors in restricted contexts
+    }
+  }
 
   function canTransitionDisplay() {
     if (supportsDisplayTransition !== undefined) return supportsDisplayTransition;
@@ -56,6 +105,154 @@
   function showElement(el) {
     el.removeAttribute('data-closing');
     el.hidden = false;
+  }
+
+  function playUiTone(freq = 540, duration = 0.08) {
+    if (!config.soundEnabled || config.masterVolume === 0) return;
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+
+    if (!audioCtx) {
+      audioCtx = new AudioContextClass();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    const level = (config.masterVolume / 100) * (config.sfxVolume / 100) * 0.14;
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.exponentialRampToValueAtTime(freq * 1.18, now + duration);
+
+    gain.gain.setValueAtTime(Math.max(0.001, level), now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  function syncUiFromConfig() {
+    document.querySelectorAll('[data-setting]').forEach((control) => {
+      const key = control.dataset.setting;
+      if (!(key in config)) return;
+      if (control.type === 'checkbox') {
+        control.checked = Boolean(config[key]);
+      } else {
+        control.value = String(config[key]);
+      }
+    });
+
+    document.getElementById('out-sensitivity').textContent = config.sensitivity;
+    document.getElementById('out-hud-opacity').textContent = config.hudOpacity;
+    document.getElementById('out-master-vol').textContent = config.masterVolume;
+    document.getElementById('out-music-vol').textContent = config.musicVolume;
+    document.getElementById('out-sfx-vol').textContent = config.sfxVolume;
+    document.getElementById('out-comms-vol').textContent = config.commsVolume;
+
+    document.getElementById('summary-mode').textContent = config.mode;
+    document.getElementById('summary-difficulty').textContent = config.difficulty;
+    document.getElementById('summary-sector').textContent = config.sector;
+    document.getElementById('summary-loadout').textContent = config.loadout;
+
+    quickSoundBtn.textContent = config.soundEnabled ? 'Sound: On' : 'Sound: Off';
+    quickSoundBtn.setAttribute('aria-pressed', String(config.soundEnabled));
+  }
+
+  function bindSettingsControls() {
+    document.querySelectorAll('[data-setting]').forEach((control) => {
+      control.addEventListener('input', () => {
+        const key = control.dataset.setting;
+        if (control.type === 'checkbox') {
+          config[key] = control.checked;
+        } else if (control.type === 'range') {
+          config[key] = Number(control.value);
+        } else {
+          config[key] = control.value;
+        }
+        saveConfig();
+        syncUiFromConfig();
+      });
+    });
+
+    quickSoundBtn.addEventListener('click', () => {
+      config.soundEnabled = !config.soundEnabled;
+      saveConfig();
+      syncUiFromConfig();
+      if (config.soundEnabled) playUiTone(620, 0.09);
+    });
+
+    testSoundBtn.addEventListener('click', () => {
+      playUiTone(680, 0.14);
+    });
+
+    resetOptionsBtn.addEventListener('click', () => {
+      config = { ...DEFAULT_CONFIG };
+      saveConfig();
+      syncUiFromConfig();
+      playUiTone(480, 0.09);
+    });
+  }
+
+  function setupDialogs() {
+    // Light-dismiss fallback for browsers without <dialog closedby="any">
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      const outside = (e, dialog) => {
+        const r = dialog.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      for (const dialog of document.querySelectorAll('dialog[closedby="any"]')) {
+        let pressedOutside = false;
+        dialog.addEventListener('pointerdown', (e) => {
+          pressedOutside = outside(e, dialog);
+        });
+        dialog.addEventListener('pointerup', (e) => {
+          if (pressedOutside && outside(e, dialog)) dialog.close();
+        });
+      }
+    }
+
+    document.querySelectorAll('[data-dialog]').forEach((trigger) => {
+      trigger.addEventListener('click', () => {
+        const target = document.getElementById(trigger.dataset.dialog);
+        if (target && !target.open) {
+          playUiTone(560, 0.07);
+          target.showModal();
+        }
+      });
+    });
+
+    playBtn.addEventListener('click', () => {
+      playUiTone(720, 0.12);
+      deployReadout.replaceChildren(
+        createReadoutLine('Mission Mode', config.mode),
+        createReadoutLine('Difficulty', config.difficulty),
+        createReadoutLine('Sector', config.sector),
+        createReadoutLine('Loadout', config.loadout),
+        createReadoutLine('Enemy Density', config.enemyDensity),
+        createReadoutLine('Ironman', config.ironman ? 'Enabled' : 'Disabled'),
+        createReadoutLine('Friendly Fire', config.friendlyFire ? 'Enabled' : 'Disabled'),
+        createReadoutLine('Audio', config.soundEnabled ? `On (${config.masterVolume}%)` : 'Muted'),
+      );
+      document.getElementById('dialog-play').showModal();
+    });
+  }
+
+  function createReadoutLine(label, value) {
+    const row = document.createElement('div');
+    row.style.display = 'flex';
+    row.style.justifyContent = 'space-between';
+    const strong = document.createElement('strong');
+    strong.textContent = label;
+    const span = document.createElement('span');
+    span.textContent = value;
+    row.append(strong, span);
+    return row;
   }
 
   function createStars() {
@@ -139,22 +336,28 @@
     const token = ++sequenceToken;
     window.clearTimeout(fadeTimerId);
 
-    replayBtn.hidden = true;
+    dashboard.hidden = true;
     showElement(titleCard);
 
     fadeTimerId = window.setTimeout(async () => {
       if (token !== sequenceToken) return;
       await hideElement(titleCard);
       if (token !== sequenceToken) return;
-      showElement(replayBtn);
+      showElement(dashboard);
     }, HOLD_DURATION_MS);
   }
 
-  replayBtn.addEventListener('click', runTitleSequence);
+  replayBtn.addEventListener('click', () => {
+    playUiTone(500, 0.08);
+    runTitleSequence();
+  });
 
   window.addEventListener('resize', resizeCanvas);
   motionQuery.addEventListener('change', startStarfield);
 
+  syncUiFromConfig();
+  bindSettingsControls();
+  setupDialogs();
   resizeCanvas();
   startStarfield();
   runTitleSequence();

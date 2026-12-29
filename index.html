@@ -11,6 +11,7 @@
     <canvas id="starfield" class="starfield" aria-hidden="true"></canvas>
     <div class="nebula-glow" aria-hidden="true"></div>
 
+    <!-- Title Card Sequence -->
     <section
       id="title-card"
       class="title-card"
@@ -22,15 +23,358 @@
       </div>
     </section>
 
-    <button
-      id="replay-btn"
-      class="replay-btn"
-      type="button"
+    <!-- Main Dashboard -->
+    <section
+      id="dashboard"
+      class="dashboard"
       hidden
-      aria-label="Replay title card sequence"
+      aria-label="Ghost Operative dashboard"
     >
-      Replay Title Card
-    </button>
+      <header class="dash-header">
+        <div class="dash-brand">
+          <span class="dash-kicker">ORBITAL COMMAND // SECTOR 09</span>
+          <h2 class="dash-title">GHOST OPERATIVE</h2>
+        </div>
+
+        <div class="dash-header-actions">
+          <button
+            id="quick-sound-btn"
+            class="chip-btn"
+            type="button"
+            aria-pressed="true"
+          >
+            Sound: On
+          </button>
+          <button
+            id="replay-btn"
+            class="chip-btn"
+            type="button"
+          >
+            Replay Intro
+          </button>
+        </div>
+      </header>
+
+      <div class="dash-grid">
+        <!-- Primary Play & Active Loadout Card -->
+        <section class="panel panel-play" aria-labelledby="play-heading">
+          <div class="panel-eyebrow">DEPLOYMENT READY</div>
+          <h3 id="play-heading" class="panel-title">Launch Mission</h3>
+          <p class="panel-desc">
+            Deploy into deep space with your configured operative loadout, stealth systems, and sector parameters.
+          </p>
+
+          <dl class="briefing-summary">
+            <div>
+              <dt>Mode</dt>
+              <dd id="summary-mode">Infiltration</dd>
+            </div>
+            <div>
+              <dt>Difficulty</dt>
+              <dd id="summary-difficulty">Operative</dd>
+            </div>
+            <div>
+              <dt>Sector</dt>
+              <dd id="summary-sector">Orbital Station</dd>
+            </div>
+            <div>
+              <dt>Loadout</dt>
+              <dd id="summary-loadout">Phantom SMG</dd>
+            </div>
+          </dl>
+
+          <div class="play-actions">
+            <button id="play-btn" class="btn-primary" type="button">
+              Play
+            </button>
+            <button
+              id="open-options-btn"
+              class="btn-secondary"
+              type="button"
+              data-dialog="dialog-options"
+            >
+              Game Options
+            </button>
+          </div>
+        </section>
+
+        <!-- Menu Navigation Cards -->
+        <nav class="panel panel-menu" aria-label="Dashboard menu">
+          <div class="panel-eyebrow">COMMAND SYSTEMS</div>
+          <h3 class="panel-title">Menu &amp; Configuration</h3>
+
+          <div class="menu-list">
+            <button
+              class="menu-item"
+              type="button"
+              data-dialog="dialog-howto"
+            >
+              <span class="menu-item-title">How to Play</span>
+              <span class="menu-item-sub">Controls, stealth mechanics &amp; mission objectives</span>
+            </button>
+
+            <button
+              class="menu-item"
+              type="button"
+              data-dialog="dialog-settings"
+            >
+              <span class="menu-item-title">Settings</span>
+              <span class="menu-item-sub">Display, camera, sensitivity &amp; HUD preferences</span>
+            </button>
+
+            <button
+              class="menu-item"
+              type="button"
+              data-dialog="dialog-sound"
+            >
+              <span class="menu-item-title">Sound</span>
+              <span class="menu-item-sub">Master audio, music, SFX &amp; tactical comms</span>
+            </button>
+
+            <button
+              class="menu-item"
+              type="button"
+              data-dialog="dialog-options"
+            >
+              <span class="menu-item-title">All Game Options</span>
+              <span class="menu-item-sub">Difficulty, mission mode, sector, loadout &amp; modifiers</span>
+            </button>
+          </div>
+        </nav>
+      </div>
+    </section>
+
+    <!-- Play / Mission Deployment Dialog -->
+    <dialog id="dialog-play" closedby="any" aria-labelledby="dialog-play-title">
+      <div class="dialog-head">
+        <h1 id="dialog-play-title">Mission Deployment</h1>
+        <form method="dialog">
+          <button class="dialog-close" type="submit" aria-label="Close">Close</button>
+        </form>
+      </div>
+      <div class="dialog-body">
+        <p class="status-banner">Link established. Telemetry synced with Orbital Command.</p>
+        <div id="deploy-readout" class="deploy-readout"></div>
+      </div>
+      <form method="dialog" class="dialog-foot">
+        <button class="btn-secondary" type="submit" autofocus>Return to Dashboard</button>
+      </form>
+    </dialog>
+
+    <!-- How to Play Dialog -->
+    <dialog id="dialog-howto" closedby="any" aria-labelledby="dialog-howto-title">
+      <div class="dialog-head">
+        <h1 id="dialog-howto-title">How to Play</h1>
+        <form method="dialog">
+          <button class="dialog-close" type="submit" aria-label="Close">Close</button>
+        </form>
+      </div>
+      <div class="dialog-body">
+        <div class="howto-section">
+          <h2>Mission Objectives</h2>
+          <p>
+            Infiltrate hostile orbital sectors, disable security relays, and extract before patrol fleets lock down the sector.
+          </p>
+        </div>
+
+        <div class="howto-section">
+          <h2>Controls</h2>
+          <ul class="key-list">
+            <li><span>Move / Thrusters</span><kbd>W A S D</kbd></li>
+            <li><span>Aim &amp; Fire</span><kbd>Mouse / Left Click</kbd></li>
+            <li><span>Ghost Cloak</span><kbd>Shift</kbd></li>
+            <li><span>EMP Pulse / Interact</span><kbd>E</kbd></li>
+            <li><span>Tactical Dash</span><kbd>Space</kbd></li>
+            <li><span>Pause / Menu</span><kbd>Esc</kbd></li>
+          </ul>
+        </div>
+
+        <div class="howto-section">
+          <h2>Tactical Tips</h2>
+          <ul class="tips-list">
+            <li>Use Ghost Cloak to slip past laser grids and patrol drones without draining weapon energy.</li>
+            <li>Firing while cloaked breaks stealth immediately—line up critical shots first.</li>
+            <li>EMP Pulse temporarily disables shields and security cameras in a medium radius.</li>
+          </ul>
+        </div>
+      </div>
+      <form method="dialog" class="dialog-foot">
+        <button class="btn-primary" type="submit" autofocus>Got It</button>
+      </form>
+    </dialog>
+
+    <!-- Settings Dialog -->
+    <dialog id="dialog-settings" closedby="any" aria-labelledby="dialog-settings-title">
+      <div class="dialog-head">
+        <h1 id="dialog-settings-title">Settings</h1>
+        <form method="dialog">
+          <button class="dialog-close" type="submit" aria-label="Close">Close</button>
+        </form>
+      </div>
+      <div class="dialog-body control-stack">
+        <label class="field-row">
+          <span>Graphics Quality</span>
+          <select id="opt-graphics" data-setting="graphics">
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select>
+        </label>
+
+        <label class="field-row">
+          <span>Aim Sensitivity (<output id="out-sensitivity">50</output>%)</span>
+          <input id="opt-sensitivity" type="range" min="10" max="100" step="5" value="50" data-setting="sensitivity" />
+        </label>
+
+        <label class="field-row">
+          <span>HUD Opacity (<output id="out-hud-opacity">90</output>%)</span>
+          <input id="opt-hud-opacity" type="range" min="30" max="100" step="5" value="90" data-setting="hudOpacity" />
+        </label>
+
+        <label class="switch-row">
+          <span>Screen Shake</span>
+          <input id="opt-shake" type="checkbox" switch checked data-setting="screenShake" />
+        </label>
+
+        <label class="switch-row">
+          <span>Invert Y-Axis</span>
+          <input id="opt-invert-y" type="checkbox" switch data-setting="invertY" />
+        </label>
+
+        <label class="switch-row">
+          <span>Show FPS &amp; Telemetry</span>
+          <input id="opt-telemetry" type="checkbox" switch checked data-setting="showTelemetry" />
+        </label>
+      </div>
+      <form method="dialog" class="dialog-foot">
+        <button class="btn-primary" type="submit" autofocus>Save &amp; Close</button>
+      </form>
+    </dialog>
+
+    <!-- Sound Dialog -->
+    <dialog id="dialog-sound" closedby="any" aria-labelledby="dialog-sound-title">
+      <div class="dialog-head">
+        <h1 id="dialog-sound-title">Sound</h1>
+        <form method="dialog">
+          <button class="dialog-close" type="submit" aria-label="Close">Close</button>
+        </form>
+      </div>
+      <div class="dialog-body control-stack">
+        <label class="switch-row">
+          <span>Master Audio</span>
+          <input id="opt-sound-enabled" type="checkbox" switch checked data-setting="soundEnabled" />
+        </label>
+
+        <label class="field-row">
+          <span>Master Volume (<output id="out-master-vol">80</output>%)</span>
+          <input id="opt-master-vol" type="range" min="0" max="100" step="5" value="80" data-setting="masterVolume" />
+        </label>
+
+        <label class="field-row">
+          <span>Music Volume (<output id="out-music-vol">65</output>%)</span>
+          <input id="opt-music-vol" type="range" min="0" max="100" step="5" value="65" data-setting="musicVolume" />
+        </label>
+
+        <label class="field-row">
+          <span>SFX Volume (<output id="out-sfx-vol">85</output>%)</span>
+          <input id="opt-sfx-vol" type="range" min="0" max="100" step="5" value="85" data-setting="sfxVolume" />
+        </label>
+
+        <label class="field-row">
+          <span>Tactical Comms (<output id="out-comms-vol">90</output>%)</span>
+          <input id="opt-comms-vol" type="range" min="0" max="100" step="5" value="90" data-setting="commsVolume" />
+        </label>
+
+        <div class="sound-test-row">
+          <button id="test-sound-btn" class="btn-secondary" type="button">
+            Test Audio Ping
+          </button>
+        </div>
+      </div>
+      <form method="dialog" class="dialog-foot">
+        <button class="btn-primary" type="submit" autofocus>Done</button>
+      </form>
+    </dialog>
+
+    <!-- All Game Options Dialog -->
+    <dialog id="dialog-options" closedby="any" aria-labelledby="dialog-options-title">
+      <div class="dialog-head">
+        <h1 id="dialog-options-title">All Game Options</h1>
+        <form method="dialog">
+          <button class="dialog-close" type="submit" aria-label="Close">Close</button>
+        </form>
+      </div>
+      <div class="dialog-body control-stack">
+        <label class="field-row">
+          <span>Mission Mode</span>
+          <select id="opt-mode" data-setting="mode">
+            <option value="Infiltration">Infiltration</option>
+            <option value="Extraction">Extraction</option>
+            <option value="Survival">Survival</option>
+            <option value="Endless Void">Endless Void</option>
+          </select>
+        </label>
+
+        <label class="field-row">
+          <span>Difficulty</span>
+          <select id="opt-difficulty" data-setting="difficulty">
+            <option value="Recruit">Recruit</option>
+            <option value="Operative">Operative</option>
+            <option value="Ghost">Ghost</option>
+            <option value="Nightmare">Nightmare</option>
+          </select>
+        </label>
+
+        <label class="field-row">
+          <span>Sector Map</span>
+          <select id="opt-sector" data-setting="sector">
+            <option value="Orbital Station">Orbital Station</option>
+            <option value="Nebula Outpost">Nebula Outpost</option>
+            <option value="Derelict Dreadnought">Derelict Dreadnought</option>
+          </select>
+        </label>
+
+        <label class="field-row">
+          <span>Starting Loadout</span>
+          <select id="opt-loadout" data-setting="loadout">
+            <option value="Phantom SMG">Phantom SMG</option>
+            <option value="Rail Sniper">Rail Sniper</option>
+            <option value="Pulse Carbine">Pulse Carbine</option>
+          </select>
+        </label>
+
+        <label class="field-row">
+          <span>Enemy Density</span>
+          <select id="opt-density" data-setting="enemyDensity">
+            <option value="Standard">Standard</option>
+            <option value="High">High</option>
+            <option value="Swarm">Swarm</option>
+          </select>
+        </label>
+
+        <label class="switch-row">
+          <span>Ironman (Permadeath)</span>
+          <input id="opt-ironman" type="checkbox" switch data-setting="ironman" />
+        </label>
+
+        <label class="switch-row">
+          <span>Friendly Fire</span>
+          <input id="opt-friendly-fire" type="checkbox" switch data-setting="friendlyFire" />
+        </label>
+
+        <label class="switch-row">
+          <span>Stealth Cloak Hints</span>
+          <input id="opt-cloak-hints" type="checkbox" switch checked data-setting="cloakHints" />
+        </label>
+      </div>
+      <div class="dialog-foot dialog-foot-split">
+        <button id="reset-options-btn" class="btn-secondary" type="button">Reset Defaults</button>
+        <form method="dialog">
+          <button class="btn-primary" type="submit" autofocus>Apply Options</button>
+        </form>
+      </div>
+    </dialog>
   </main>
 
   <script src="script.js"></script>
