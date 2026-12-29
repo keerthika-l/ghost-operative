@@ -521,7 +521,7 @@
       door: { x: 755, y: 304, w: 18, h: 84, openProgress: 0 },
       airlock: { x: 820, y: 304, w: 46, h: 72 },
       cameras: isTraining
-        ? []
+        ? [{ x: 430, y: 26, baseAngle: Math.PI * 0.5, sweep: 0.36, speed: 0.55, range: 170, fov: 0.32, alerted: false }]
         : [{ x: 360, y: 26, baseAngle: Math.PI * 0.5, sweep: 0.42, speed: 1.35, range: 175, fov: 0.36, alerted: false }],
       guards: isTraining
         ? []
@@ -534,10 +534,10 @@
         : [{ x: 185, y1: 120, y2: 304, cycle: 3.4, offset: 0.2, state: 'off' }],
       hints: isTraining
         ? [
-            { x: 110, y: 170, title: 'MOVE', keys: 'A / D or ← / →' },
-            { x: 265, y: 170, title: 'RUN & CROUCH', keys: 'Hold R · Hold S' },
-            { x: 430, y: 145, title: 'JUMP & COLLECT', keys: 'Space · E' },
-            { x: 630, y: 110, title: 'SWITCH & GHOST', keys: 'E (Visible) · G (Cloak)' },
+            { x: 115, y: 170, title: 'SAFE ZONE · MOVE', keys: 'A / D or ← / → · R' },
+            { x: 300, y: 170, title: 'CAMERA AHEAD', keys: 'Press G (Ghost Mode)' },
+            { x: 520, y: 125, title: 'PASS & COLLECT', keys: 'Space · E (Visible)' },
+            { x: 680, y: 105, title: 'OPEN EXIT', keys: 'Visible + E at Switch' },
           ]
         : [],
     };
@@ -563,11 +563,15 @@
       ];
       gameState.item = { x: cssW * 0.5, y: gameState.floorY - 78, r: 10 };
       gameState.terminal = { x: cssW * 0.68, y: gameState.floorY - 102, w: 26, h: 36 };
+      if (gameState.cameras[0]) {
+        gameState.cameras[0].x = cssW * 0.36;
+        gameState.cameras[0].range = Math.min(185, gameState.floorY - 40);
+      }
       gameState.hints = [
-        { x: cssW * 0.12, y: gameState.floorY - 125, title: 'MOVE', keys: 'A / D or ← / →' },
-        { x: cssW * 0.3, y: gameState.floorY - 125, title: 'RUN & CROUCH', keys: 'Hold R · Hold S' },
-        { x: cssW * 0.5, y: gameState.floorY - 145, title: 'JUMP & COLLECT', keys: 'Space · E' },
-        { x: cssW * 0.69, y: gameState.floorY - 180, title: 'SWITCH & GHOST', keys: 'E (Visible) · G (Cloak)' },
+        { x: cssW * 0.12, y: gameState.floorY - 125, title: 'SAFE ZONE · MOVE', keys: 'A / D or ← / → · R' },
+        { x: cssW * 0.28, y: gameState.floorY - 165, title: 'CAMERA AHEAD', keys: 'Press G (Ghost Mode)' },
+        { x: cssW * 0.5, y: gameState.floorY - 145, title: 'PASS & COLLECT', keys: 'Space · E (Visible)' },
+        { x: cssW * 0.69, y: gameState.floorY - 180, title: 'OPEN EXIT', keys: 'Visible + E at Switch' },
       ];
     } else {
       gameState.platforms = [
@@ -619,7 +623,7 @@
     gameState = initGameState();
     resizeGameCanvas();
     gamePrompt.textContent = gameState.isTraining
-      ? 'Safe Training Room: Practice moving (A/D or Arrows), running (R), jumping (Space), crouching (S), and press E at the Switch.'
+      ? 'Camera Practice: Use Ghost Mode (G) to pass the slow CCTV camera, then become visible to activate the Switch (E) and exit!'
       : 'Move with A/D or Arrows, R to Run, Space to Jump, S to Crouch. Activate the Switch (E).';
 
     if (gameRafId !== null) window.cancelAnimationFrame(gameRafId);
@@ -1008,7 +1012,7 @@
     ctx.font = '700 10px sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText('SAFE STATION ROOM // NO HAZARDS', 28, 26);
+    ctx.fillText('TRAINING DECK // 1 SLOW CAMERA', 28, 26);
 
     for (const hint of hints) {
       const boxW = 148;
