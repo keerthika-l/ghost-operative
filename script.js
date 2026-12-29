@@ -20,6 +20,7 @@
   const gameCtx = gameCanvas.getContext('2d');
   const gameLevelLabel = document.getElementById('game-level-label');
   const gameStateLabel = document.getElementById('game-state-label');
+  const gameGhostTimer = document.getElementById('game-ghost-timer');
   const gamePrompt = document.getElementById('game-prompt');
   const exitGameBtn = document.getElementById('exit-game-btn');
 
@@ -457,6 +458,8 @@
 
   /* Playable Mission Stage (A/D or Arrows, R Run, Space Jump, S Crouch, G Ghost, E Interact) */
   const keysDown = new Set();
+  const GHOST_DURATION_SEC = 5.0;
+  const GHOST_WARNING_SEC = 1.5;
   let gameRafId = null;
   let gameActive = false;
   let activeLevel = LEVELS[0];
@@ -466,6 +469,8 @@
     const nextIncomplete = LEVELS.find((lvl) => !completedLevels.has(lvl.id)) || LEVELS[0];
     activeLevel = nextIncomplete;
     gameLevelLabel.textContent = `${activeLevel.code} // ${activeLevel.name.toUpperCase()}`;
+    gameGhostTimer.hidden = true;
+    gameGhostTimer.classList.remove('is-warning');
 
     return {
       width: 900,
@@ -486,6 +491,8 @@
         crouching: false,
         running: false,
         ghostMode: false,
+        ghostTimer: 0,
+        ghostWarned: false,
       },
       platforms: [
         { x: 240, y: 236, w: 140, h: 12 },
@@ -594,6 +601,33 @@
       p.onGround = true;
     }
 
+    if (p.ghostMode) {
+      p.ghostTimer = Math.max(0, p.ghostTimer - dt);
+      const isWarning = p.ghostTimer <= GHOST_WARNING_SEC && p.ghostTimer > 0;
+
+      if (isWarning && !p.ghostWarned) {
+        p.ghostWarned = true;
+        playUiTone(880, 0.1);
+      }
+
+      gameGhostTimer.hidden = false;
+      gameGhostTimer.classList.toggle('is-warning', isWarning);
+      gameGhostTimer.textContent = isWarning
+        ? `Warning: Cloak Ending ${p.ghostTimer.toFixed(1)}s`
+        : `Invisible: ${p.ghostTimer.toFixed(1)}s`;
+
+      if (p.ghostTimer <= 0) {
+        p.ghostMode = false;
+        p.ghostWarned = false;
+        gameGhostTimer.hidden = true;
+        gameGhostTimer.classList.remove('is-warning');
+        playUiTone(360, 0.12);
+      }
+    } else if (!gameGhostTimer.hidden) {
+      gameGhostTimer.hidden = true;
+      gameGhostTimer.classList.remove('is-warning');
+    }
+
     const states = [];
     if (p.ghostMode) states.push('Ghost Mode');
     if (!p.onGround) states.push('Jumping');
@@ -678,10 +712,18 @@
 
     // Ghost Operative
     const ph = p.crouching ? p.crouchHeight : p.standHeight;
+    const isWarning = p.ghostMode && p.ghostTimer <= GHOST_WARNING_SEC;
     gameCtx.save();
-    gameCtx.globalAlpha = p.ghostMode ? 0.42 : 1;
-    gameCtx.fillStyle = p.ghostMode ? '#67e8f9' : '#eef6ff';
+    gameCtx.globalAlpha = p.ghostMode ? (isWarning ? 0.62 : 0.36) : 1;
+    gameCtx.fillStyle = p.ghostMode ? (isWarning ? '#fcd34d' : '#67e8f9') : '#eef6ff';
     gameCtx.fillRect(p.x, p.y - ph, p.width, ph);
+
+    if (p.ghostMode) {
+      gameCtx.globalAlpha = 0.9;
+      gameCtx.strokeStyle = isWarning ? '#fbbf24' : '#22d3ee';
+      gameCtx.lineWidth = 2;
+      gameCtx.strokeRect(p.x - 2, p.y - ph - 2, p.width + 4, ph + 4);
+    }
 
     // Visor
     const visorX = p.facing > 0 ? p.x + p.width - 12 : p.x + 3;
@@ -702,8 +744,17 @@
       gameState.player.onGround = false;
       playUiTone(520, 0.08);
     } else if (e.code === 'KeyG' && !e.repeat && gameState) {
-      gameState.player.ghostMode = !gameState.player.ghostMode;
-      playUiTone(gameState.player.ghostMode ? 680 : 440, 0.09);
+      const p = gameState.player;
+      p.ghostMode = !p.ghostMode;
+      if (p.ghostMode) {
+        p.ghostTimer = GHOST_DURATION_SEC;
+        p.ghostWarned = false;
+        playUiTone(680, 0.09);
+      } else {
+        p.ghostTimer = 0;
+        p.ghostWarned = false;
+        playUiTone(440, 0.09);
+      }
     } else if (e.code === 'KeyE' && !e.repeat) {
       handleInteract();
     } else if (e.code === 'Escape') {
