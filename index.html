@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GHOST OPERATIVE</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main class="space-stage">
+    <canvas id="starfield" class="starfield" aria-hidden="true"></canvas>
+    <div class="nebula-glow" aria-hidden="true"></div>
+
+    <section
+      id="title-card"
+      class="title-card"
+      aria-label="Ghost Operative title card"
+    >
+      <div class="title-lockup">
+        <h1 class="title-main">GHOST OPERATIVE</h1>
+        <div class="title-rule" aria-hidden="true"></div>
+      </div>
+    </section>
+
+    <button
+      id="replay-btn"
+      class="replay-btn"
+      type="button"
+      hidden
+      aria-label="Replay title card sequence"
+    >
+      Replay Title Card
+    </button>
+  </main>
+
+  <script src="script.js"></script>
+</body>
+</html>

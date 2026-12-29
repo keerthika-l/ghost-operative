@@ -1,0 +1,205 @@
+:root {
+  --color-space-core: #02040a;
+  --color-space-mid: #070d1f;
+  --color-space-edge: #03050c;
+  --color-nebula-cyan: rgba(72, 168, 224, 0.14);
+  --color-nebula-indigo: rgba(88, 101, 242, 0.12);
+  --color-title-primary: #eef6ff;
+  --color-title-glow: rgba(148, 210, 255, 0.42);
+  --color-rule: rgba(190, 226, 255, 0.45);
+  --color-btn-bg: rgba(10, 18, 36, 0.65);
+  --color-btn-border: rgba(168, 212, 255, 0.28);
+  --color-btn-text: #dcebff;
+
+  --font-display: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --ease-cinematic: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-enter: 1.2s;
+  --duration-exit: 1.4s;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background-color: var(--color-space-core);
+  color: var(--color-title-primary);
+  font-family: var(--font-display);
+  overflow: hidden;
+}
+
+.space-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 100dvh;
+  background: radial-gradient(
+    ellipse at 50% 45%,
+    var(--color-space-mid) 0%,
+    var(--color-space-edge) 58%,
+    var(--color-space-core) 100%
+  );
+  isolation: isolate;
+}
+
+.starfield {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.nebula-glow {
+  position: absolute;
+  inset: -15%;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 32% 38%, var(--color-nebula-cyan), transparent 46%),
+    radial-gradient(circle at 68% 62%, var(--color-nebula-indigo), transparent 50%);
+  filter: blur(40px);
+}
+
+.title-card {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  padding: 2rem;
+  text-align: center;
+  opacity: 1;
+  transform: scale(1);
+  transition:
+    display var(--duration-exit) linear,
+    opacity var(--duration-exit) var(--ease-cinematic),
+    transform var(--duration-exit) var(--ease-cinematic);
+  transition-behavior: allow-discrete;
+}
+
+@starting-style {
+  .title-card {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+.title-card:where([hidden], [data-closing]) {
+  opacity: 0;
+  transform: scale(1.03);
+}
+
+.title-card[hidden] {
+  display: none;
+}
+
+.title-lockup {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.title-main {
+  margin: 0;
+  font-size: clamp(2.5rem, 8.2vw, 7.25rem);
+  font-weight: 800;
+  line-height: 0.98;
+  letter-spacing: clamp(0.14em, 1.4vw, 0.28em);
+  text-indent: clamp(0.14em, 1.4vw, 0.28em);
+  text-transform: uppercase;
+  color: var(--color-title-primary);
+  text-shadow:
+    0 0 28px var(--color-title-glow),
+    0 0 72px rgba(96, 175, 255, 0.2);
+  user-select: none;
+}
+
+.title-rule {
+  width: min(56vw, 420px);
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--color-rule) 22%,
+    var(--color-title-primary) 50%,
+    var(--color-rule) 78%,
+    transparent 100%
+  );
+  opacity: 0.85;
+}
+
+.replay-btn {
+  position: fixed;
+  inset-block-end: 1.5rem;
+  inset-inline-end: 1.5rem;
+  z-index: 3;
+  padding: 0.6rem 1.05rem;
+  border: 1px solid var(--color-btn-border);
+  border-radius: 999px;
+  background: var(--color-btn-bg);
+  color: var(--color-btn-text);
+  font: 600 0.8rem/1 var(--font-display);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  opacity: 1;
+  transition:
+    display 0.4s linear,
+    opacity 0.4s ease,
+    border-color 0.2s ease,
+    background-color 0.2s ease;
+  transition-behavior: allow-discrete;
+}
+
+@starting-style {
+  .replay-btn {
+    opacity: 0;
+  }
+}
+
+.replay-btn:where([hidden], [data-closing]) {
+  opacity: 0;
+}
+
+.replay-btn[hidden] {
+  display: none;
+}
+
+.replay-btn:hover {
+  border-color: rgba(215, 236, 255, 0.65);
+  background: rgba(18, 32, 62, 0.82);
+}
+
+.replay-btn:focus-visible {
+  outline: 2px solid var(--color-title-primary);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .title-card {
+    transform: none;
+    transition-duration: 0.35s;
+  }
+
+  @starting-style {
+    .title-card {
+      transform: none;
+    }
+  }
+
+  .title-card:where([hidden], [data-closing]) {
+    transform: none;
+  }
+}
