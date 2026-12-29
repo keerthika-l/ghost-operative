@@ -1016,7 +1016,9 @@
       gameState.terminal2Hacked = true;
       playUiTone(860, 0.12);
       gamePrompt.textContent = gameState.terminalHacked
-        ? 'Both switches activated! Door unlocked — head to the Airlock and press E.'
+        ? gameState.isCommandStation
+          ? 'Both switches activated! Reach the Extraction Pod and press E to escape the station!'
+          : 'Both switches activated! Door unlocked — head to the Airlock and press E.'
         : 'Switch 2/2 activated! Activate Switch 1 (E) to unlock the door.';
       return;
     }
@@ -1039,7 +1041,9 @@
         saveProgress();
         renderProgressTracker();
         playUiTone(920, 0.16);
-        gamePrompt.textContent = `${activeLevel.code} Completed! Returning to Dashboard...`;
+        gamePrompt.textContent = gameState.isCommandStation
+          ? 'MISSION ACCOMPLISHED — Escaped the Command Station!'
+          : `${activeLevel.code} Completed! Returning to Dashboard...`;
         window.setTimeout(() => {
           if (gameActive) stopGameSession();
         }, 900);
@@ -2062,6 +2066,37 @@
 
   function drawAirlock(ctx, airlock, unlocked) {
     ctx.save();
+    if (gameState.isCommandStation) {
+      // Extraction Pod capsule
+      const cx = airlock.x + airlock.w / 2;
+      const topY = airlock.y - airlock.h;
+      ctx.fillStyle = unlocked ? 'rgba(34, 197, 94, 0.24)' : 'rgba(15, 25, 48, 0.85)';
+      ctx.strokeStyle = unlocked ? '#22c55e' : '#f59e0b';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(airlock.x + 4, topY + 12, airlock.w - 8, airlock.h - 12, [18, 18, 4, 4]);
+      ctx.fill();
+      ctx.stroke();
+
+      // Side thruster fins
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(airlock.x, airlock.y - 18, 6, 18);
+      ctx.fillRect(airlock.x + airlock.w - 6, airlock.y - 18, 6, 18);
+
+      // Pod canopy window
+      ctx.fillStyle = unlocked ? '#86efac' : '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(cx, topY + 34, 9, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = unlocked ? '#22c55e' : '#f59e0b';
+      ctx.font = 'bold 9px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(unlocked ? 'POD GO' : 'POD', cx, topY + 7);
+      ctx.restore();
+      return;
+    }
+
     ctx.strokeStyle = unlocked ? '#22c55e' : '#f59e0b';
     ctx.lineWidth = 2.5;
     ctx.fillStyle = unlocked ? 'rgba(34, 197, 94, 0.2)' : 'rgba(15, 25, 48, 0.78)';
