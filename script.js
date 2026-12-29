@@ -9,10 +9,26 @@
   const testSoundBtn = document.getElementById('test-sound-btn');
   const resetOptionsBtn = document.getElementById('reset-options-btn');
   const deployReadout = document.getElementById('deploy-readout');
+  const levelTrackerList = document.getElementById('level-tracker-list');
+  const progressCountEl = document.getElementById('progress-count');
+  const progressBarFill = document.getElementById('progress-bar-fill');
+  const resetProgressBtn = document.getElementById('reset-progress-btn');
+  const completeNextLevelBtn = document.getElementById('complete-next-level-btn');
 
   const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   const HOLD_DURATION_MS = 2600;
   const STORAGE_KEY = 'ghost-operative-config-v1';
+  const PROGRESS_STORAGE_KEY = 'ghost-operative-progress-v1';
+
+  const LEVELS = [
+    { id: 1, code: 'LVL 01', name: 'Orbital Breach' },
+    { id: 2, code: 'LVL 02', name: 'Cryo Relay' },
+    { id: 3, code: 'LVL 03', name: 'Nebula Drift' },
+    { id: 4, code: 'LVL 04', name: 'Silent Reactor' },
+    { id: 5, code: 'LVL 05', name: 'Aegis Spire' },
+    { id: 6, code: 'LVL 06', name: 'Void Dreadnought' },
+    { id: 7, code: 'LVL 07', name: 'Omega Extraction' },
+  ];
 
   const DEFAULT_CONFIG = {
     graphics: 'high',
@@ -37,6 +53,7 @@
   };
 
   let config = loadConfig();
+  let completedLevels = loadProgress();
   let stars = [];
   let width = 0;
   let height = 0;
@@ -62,6 +79,111 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
     } catch {
       // Ignore storage errors in restricted contexts
+    }
+  }
+
+  function loadProgress() {
+    try {
+      const saved = localStorage.getItem(PROGRESS_STORAGE_KEY);
+      if (!saved) return new Set();
+      const parsed = JSON.parse(saved);
+      if (!Array.isArray(parsed)) return new Set();
+      return new Set(parsed.filter((id) => LEVELS.some((lvl) => lvl.id === id)));
+    } catch {
+      return new Set();
+    }
+  }
+
+  function saveProgress() {
+    try {
+      localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify([...completedLevels]));
+    } catch {
+      // Ignore storage errors in restricted contexts
+    }
+  }
+
+  function createTickIcon() {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', 'M3.5 8.5L6.5 11.5L12.5 4.5');
+    path.setAttribute('stroke', 'currentColor');
+    path.setAttribute('stroke-width', '2.2');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(path);
+    return svg;
+  }
+
+  function renderProgressTracker() {
+    const doneCount = completedLevels.size;
+    const total = LEVELS.length;
+    progressCountEl.textContent = `${doneCount} / ${total} Completed`;
+    progressBarFill.style.width = `${(doneCount / total) * 100}%`;
+
+    const items = LEVELS.map((level) => {
+      const isDone = completedLevels.has(level.id);
+      const li = document.createElement('li');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = isDone ? 'level-card is-completed' : 'level-card';
+      btn.setAttribute('aria-pressed', String(isDone));
+      btn.setAttribute(
+        'aria-label',
+        `Level ${level.id}: ${level.name} — ${isDone ? 'Completed' : 'Incomplete'}`,
+      );
+
+      const top = document.createElement('div');
+      top.className = 'level-card-top';
+
+      const code = document.createElement('span');
+      code.className = 'level-code';
+      code.textContent = level.code;
+
+      const tick = document.createElement('span');
+      tick.className = 'level-tick';
+      tick.setAttribute('aria-hidden', 'true');
+      if (isDone) {
+        tick.appendChild(createTickIcon());
+      }
+
+      top.append(code, tick);
+
+      const name = document.createElement('span');
+      name.className = 'level-name';
+      name.textContent = level.name;
+
+      const status = document.createElement('span');
+      status.className = 'level-status';
+      status.textContent = isDone ? 'Completed' : 'Locked / Pending';
+
+      btn.append(top, name, status);
+      btn.addEventListener('click', () => {
+        if (completedLevels.has(level.id)) {
+          completedLevels.delete(level.id);
+          playUiTone(420, 0.07);
+        } else {
+          completedLevels.add(level.id);
+          playUiTone(760, 0.1);
+        }
+        saveProgress();
+        renderProgressTracker();
+      });
+
+      li.appendChild(btn);
+      return li;
+    });
+
+    levelTrackerList.replaceChildren(...items);
+
+    const nextLevel = LEVELS.find((lvl) => !completedLevels.has(lvl.id));
+    if (completeNextLevelBtn) {
+      completeNextLevelBtn.disabled = !nextLevel;
+      completeNextLevelBtn.textContent = nextLevel
+        ? `Complete ${nextLevel.code}`
+        : 'All 7 Levels Completed';
     }
   }
 
@@ -196,6 +318,22 @@
       saveConfig();
       syncUiFromConfig();
       playUiTone(480, 0.09);
+    });
+
+    resetProgressBtn.addEventListener('click', () => {
+      completedLevels.clear();
+      saveProgress();
+      renderProgressTracker();
+      playUiTone(400, 0.08);
+    });
+
+    completeNextLevelBtn.addEventListener('click', () => {
+      const nextLevel = LEVELS.find((lvl) => !completedLevels.has(lvl.id));
+      if (!nextLevel) return;
+      completedLevels.add(nextLevel.id);
+      saveProgress();
+      renderProgressTracker();
+      playUiTone(820, 0.12);
     });
   }
 
@@ -356,6 +494,7 @@
   motionQuery.addEventListener('change', startStarfield);
 
   syncUiFromConfig();
+  renderProgressTracker();
   bindSettingsControls();
   setupDialogs();
   resizeCanvas();

@@ -142,6 +142,26 @@
           </div>
         </nav>
       </div>
+
+      <!-- Progress Tracker (7 Levels) -->
+      <section class="panel panel-progress" aria-labelledby="progress-heading">
+        <div class="progress-head">
+          <div>
+            <div class="panel-eyebrow">CAMPAIGN TELEMETRY</div>
+            <h3 id="progress-heading" class="panel-title">Progress Tracker</h3>
+          </div>
+          <div class="progress-meta">
+            <span id="progress-count" class="progress-count">0 / 7 Completed</span>
+            <button id="reset-progress-btn" class="chip-btn" type="button">Reset Progress</button>
+          </div>
+        </div>
+
+        <div class="progress-bar-track" aria-hidden="true">
+          <div id="progress-bar-fill" class="progress-bar-fill"></div>
+        </div>
+
+        <ol id="level-tracker-list" class="level-grid" aria-label="Mission levels 1 through 7"></ol>
+      </section>
     </section>
 
     <!-- Play / Mission Deployment Dialog -->
@@ -156,9 +176,12 @@
         <p class="status-banner">Link established. Telemetry synced with Orbital Command.</p>
         <div id="deploy-readout" class="deploy-readout"></div>
       </div>
-      <form method="dialog" class="dialog-foot">
-        <button class="btn-secondary" type="submit" autofocus>Return to Dashboard</button>
-      </form>
+      <div class="dialog-foot dialog-foot-split">
+        <button id="complete-next-level-btn" class="btn-primary" type="button">Complete Next Level</button>
+        <form method="dialog">
+          <button class="btn-secondary" type="submit" autofocus>Return to Dashboard</button>
+        </form>
+      </div>
     </dialog>
 
     <!-- How to Play Dialog -->
