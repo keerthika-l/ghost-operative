@@ -30,7 +30,8 @@
   const PROGRESS_STORAGE_KEY = 'ghost-operative-progress-v1';
 
   const LEVELS = [
-    { id: 1, code: 'LVL 01', name: 'Orbital Breach' },
+    { id: 1, code: 'LVL 01', name: 'Training Deck (Easy)' },
+    { id: 2, code: 'LVL 02', name: 'Orbital Breach' },
     { id: 2, code: 'LVL 02', name: 'Cryo Relay' },
     { id: 3, code: 'LVL 03', name: 'Nebula Drift' },
     { id: 4, code: 'LVL 04', name: 'Silent Reactor' },
@@ -472,10 +473,13 @@
     gameGhostTimer.hidden = true;
     gameGhostTimer.classList.remove('is-warning');
 
+    const isTraining = activeLevel.id === 1;
+
     return {
       width: 900,
       height: 360,
       floorY: 304,
+      isTraining,
       elapsed: 0,
       alertTimer: 0,
       terminalHacked: false,
@@ -498,27 +502,44 @@
         ghostWarned: false,
         animTime: 0,
       },
-      platforms: [
-        { x: 220, y: 236, w: 140, h: 12 },
-        { x: 440, y: 186, w: 150, h: 12 },
-        { x: 640, y: 236, w: 120, h: 12 },
-      ],
-      terminal: { x: 500, y: 186, w: 26, h: 36 },
-      item: { x: 280, y: 218, r: 10 },
+      platforms: isTraining
+        ? [
+            { x: 380, y: 244, w: 150, h: 12 },
+            { x: 560, y: 204, w: 150, h: 12 },
+          ]
+        : [
+            { x: 220, y: 236, w: 140, h: 12 },
+            { x: 440, y: 186, w: 150, h: 12 },
+            { x: 640, y: 236, w: 120, h: 12 },
+          ],
+      terminal: isTraining
+        ? { x: 620, y: 204, w: 26, h: 36 }
+        : { x: 500, y: 186, w: 26, h: 36 },
+      item: isTraining
+        ? { x: 455, y: 226, r: 10 }
+        : { x: 280, y: 218, r: 10 },
       door: { x: 755, y: 304, w: 18, h: 84, openProgress: 0 },
       airlock: { x: 820, y: 304, w: 46, h: 72 },
-      cameras: [
-        { x: 360, y: 26, baseAngle: Math.PI * 0.5, sweep: 0.42, speed: 1.35, range: 175, fov: 0.36, alerted: false },
-      ],
-      guards: [
-        { x: 390, y: 304, minX: 340, maxX: 540, speed: 78, dir: 1, range: 115, alerted: false },
-      ],
-      drones: [
-        { x: 620, y: 120, minX: 560, maxX: 720, speed: 92, dir: 1, baseY: 120, bobPhase: 0, alerted: false },
-      ],
-      lasers: [
-        { x: 185, y1: 120, y2: 304, cycle: 3.4, offset: 0.2, state: 'off' },
-      ],
+      cameras: isTraining
+        ? []
+        : [{ x: 360, y: 26, baseAngle: Math.PI * 0.5, sweep: 0.42, speed: 1.35, range: 175, fov: 0.36, alerted: false }],
+      guards: isTraining
+        ? []
+        : [{ x: 390, y: 304, minX: 340, maxX: 540, speed: 78, dir: 1, range: 115, alerted: false }],
+      drones: isTraining
+        ? []
+        : [{ x: 620, y: 120, minX: 560, maxX: 720, speed: 92, dir: 1, baseY: 120, bobPhase: 0, alerted: false }],
+      lasers: isTraining
+        ? []
+        : [{ x: 185, y1: 120, y2: 304, cycle: 3.4, offset: 0.2, state: 'off' }],
+      hints: isTraining
+        ? [
+            { x: 110, y: 170, title: 'MOVE', keys: 'A / D or ← / →' },
+            { x: 265, y: 170, title: 'RUN & CROUCH', keys: 'Hold R · Hold S' },
+            { x: 430, y: 145, title: 'JUMP & COLLECT', keys: 'Space · E' },
+            { x: 630, y: 110, title: 'SWITCH & GHOST', keys: 'E (Visible) · G (Cloak)' },
+          ]
+        : [],
     };
   }
 
@@ -534,32 +555,57 @@
     gameState.width = cssW;
     gameState.height = cssH;
     gameState.floorY = cssH - 48;
-    gameState.platforms = [
-      { x: cssW * 0.24, y: gameState.floorY - 68, w: cssW * 0.16, h: 12 },
-      { x: cssW * 0.47, y: gameState.floorY - 122, w: cssW * 0.17, h: 12 },
-      { x: cssW * 0.68, y: gameState.floorY - 68, w: cssW * 0.13, h: 12 },
-    ];
-    gameState.terminal = { x: cssW * 0.54, y: gameState.floorY - 122, w: 26, h: 36 };
-    gameState.item = { x: cssW * 0.32, y: gameState.floorY - 86, r: 10 };
+
+    if (gameState.isTraining) {
+      gameState.platforms = [
+        { x: cssW * 0.42, y: gameState.floorY - 60, w: cssW * 0.16, h: 12 },
+        { x: cssW * 0.61, y: gameState.floorY - 102, w: cssW * 0.16, h: 12 },
+      ];
+      gameState.item = { x: cssW * 0.5, y: gameState.floorY - 78, r: 10 };
+      gameState.terminal = { x: cssW * 0.68, y: gameState.floorY - 102, w: 26, h: 36 };
+      gameState.hints = [
+        { x: cssW * 0.12, y: gameState.floorY - 125, title: 'MOVE', keys: 'A / D or ← / →' },
+        { x: cssW * 0.3, y: gameState.floorY - 125, title: 'RUN & CROUCH', keys: 'Hold R · Hold S' },
+        { x: cssW * 0.5, y: gameState.floorY - 145, title: 'JUMP & COLLECT', keys: 'Space · E' },
+        { x: cssW * 0.69, y: gameState.floorY - 180, title: 'SWITCH & GHOST', keys: 'E (Visible) · G (Cloak)' },
+      ];
+    } else {
+      gameState.platforms = [
+        { x: cssW * 0.24, y: gameState.floorY - 68, w: cssW * 0.16, h: 12 },
+        { x: cssW * 0.47, y: gameState.floorY - 122, w: cssW * 0.17, h: 12 },
+        { x: cssW * 0.68, y: gameState.floorY - 68, w: cssW * 0.13, h: 12 },
+      ];
+      gameState.terminal = { x: cssW * 0.54, y: gameState.floorY - 122, w: 26, h: 36 };
+      gameState.item = { x: cssW * 0.32, y: gameState.floorY - 86, r: 10 };
+      if (gameState.cameras[0]) {
+        gameState.cameras[0].x = cssW * 0.41;
+      }
+      if (gameState.guards[0]) {
+        gameState.guards[0].minX = cssW * 0.36;
+        gameState.guards[0].maxX = cssW * 0.61;
+        gameState.guards[0].y = gameState.floorY;
+        if (gameState.guards[0].x < gameState.guards[0].minX || gameState.guards[0].x > gameState.guards[0].maxX) {
+          gameState.guards[0].x = gameState.guards[0].minX + 20;
+        }
+      }
+      if (gameState.drones[0]) {
+        gameState.drones[0].minX = cssW * 0.62;
+        gameState.drones[0].maxX = cssW - 155;
+        gameState.drones[0].baseY = Math.max(76, gameState.floorY - 190);
+        if (gameState.drones[0].x < gameState.drones[0].minX || gameState.drones[0].x > gameState.drones[0].maxX) {
+          gameState.drones[0].x = gameState.drones[0].minX + 10;
+        }
+      }
+      if (gameState.lasers[0]) {
+        gameState.lasers[0].x = cssW * 0.2;
+        gameState.lasers[0].y1 = Math.max(40, gameState.floorY - 165);
+        gameState.lasers[0].y2 = gameState.floorY;
+      }
+    }
+
     gameState.door.x = cssW - 128;
     gameState.door.y = gameState.floorY;
     gameState.airlock = { x: cssW - 76, y: gameState.floorY, w: 46, h: 72 };
-    gameState.cameras[0].x = cssW * 0.41;
-    gameState.guards[0].minX = cssW * 0.36;
-    gameState.guards[0].maxX = cssW * 0.61;
-    gameState.guards[0].y = gameState.floorY;
-    if (gameState.guards[0].x < gameState.guards[0].minX || gameState.guards[0].x > gameState.guards[0].maxX) {
-      gameState.guards[0].x = gameState.guards[0].minX + 20;
-    }
-    gameState.drones[0].minX = cssW * 0.62;
-    gameState.drones[0].maxX = cssW - 155;
-    gameState.drones[0].baseY = Math.max(76, gameState.floorY - 190);
-    if (gameState.drones[0].x < gameState.drones[0].minX || gameState.drones[0].x > gameState.drones[0].maxX) {
-      gameState.drones[0].x = gameState.drones[0].minX + 10;
-    }
-    gameState.lasers[0].x = cssW * 0.2;
-    gameState.lasers[0].y1 = Math.max(40, gameState.floorY - 165);
-    gameState.lasers[0].y2 = gameState.floorY;
     if (gameState.player.y > gameState.floorY) {
       gameState.player.y = gameState.floorY;
     }
@@ -572,7 +618,9 @@
     keysDown.clear();
     gameState = initGameState();
     resizeGameCanvas();
-    gamePrompt.textContent = 'Move with A/D or Arrows, R to Run, Space to Jump, S to Crouch. Hack the Terminal (E).';
+    gamePrompt.textContent = gameState.isTraining
+      ? 'Safe Training Room: Practice moving (A/D or Arrows), running (R), jumping (Space), crouching (S), and press E at the Switch.'
+      : 'Move with A/D or Arrows, R to Run, Space to Jump, S to Crouch. Activate the Switch (E).';
 
     if (gameRafId !== null) window.cancelAnimationFrame(gameRafId);
     let lastTime = performance.now();
@@ -866,6 +914,11 @@
     gameCtx.lineTo(w, floorY);
     gameCtx.stroke();
 
+    // Training room safe-zone banner & control hints
+    if (gameState.isTraining) {
+      drawTrainingHints(gameCtx, gameState.hints);
+    }
+
     // Platforms (with beveled trim and support struts)
     for (const plat of platforms) {
       gameCtx.fillStyle = 'rgba(28, 52, 96, 0.95)';
@@ -940,6 +993,44 @@
       gameCtx.fillStyle = `rgba(239, 68, 68, ${Math.min(0.28, gameState.alertTimer * 0.22)})`;
       gameCtx.fillRect(0, 0, w, h);
     }
+  }
+
+  function drawTrainingHints(ctx, hints) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(34, 197, 94, 0.14)';
+    ctx.strokeStyle = 'rgba(52, 211, 153, 0.4)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(16, 14, 224, 24, 999);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#86efac';
+    ctx.font = '700 10px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('SAFE STATION ROOM // NO HAZARDS', 28, 26);
+
+    for (const hint of hints) {
+      const boxW = 148;
+      const boxH = 42;
+      const bx = Math.max(12, Math.min(gameState.width - boxW - 12, hint.x - boxW / 2));
+      const by = hint.y;
+      ctx.fillStyle = 'rgba(9, 16, 33, 0.78)';
+      ctx.strokeStyle = 'rgba(94, 194, 255, 0.35)';
+      ctx.beginPath();
+      ctx.roundRect(bx, by, boxW, boxH, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#5ec2ff';
+      ctx.font = '700 10px sans-serif';
+      ctx.fillText(hint.title, bx + boxW / 2, by + 14);
+      ctx.fillStyle = '#eef6ff';
+      ctx.font = '600 11px sans-serif';
+      ctx.fillText(hint.keys, bx + boxW / 2, by + 29);
+    }
+    ctx.restore();
   }
 
   function drawAlertBadge(ctx, x, y, text = '!') {
