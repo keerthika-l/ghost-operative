@@ -490,6 +490,7 @@
       elapsed: 0,
       alertTimer: 0,
       terminalHacked: false,
+      terminal2Hacked: false,
       itemCollected: false,
       extracted: false,
       player: {
@@ -523,7 +524,12 @@
         ? { x: 620, y: 204, w: 26, h: 36 }
         : isAsteroidOutpost
           ? null
-          : { x: 500, y: 186, w: 26, h: 36 },
+          : isAlienGreenhouse
+            ? { x: 255, y: 236, w: 26, h: 36 }
+            : { x: 500, y: 186, w: 26, h: 36 },
+      terminal2: isAlienGreenhouse
+        ? { x: 685, y: 236, w: 26, h: 36 }
+        : null,
       item: isTraining
         ? { x: 455, y: 226, r: 10 }
         : isAsteroidOutpost
@@ -535,7 +541,7 @@
       airlock: { x: 820, y: 304, w: 46, h: 72 },
       cameras: isTraining
         ? [{ x: 430, y: 26, baseAngle: Math.PI * 0.5, sweep: 0.36, speed: 0.55, offset: 0, range: 170, fov: 0.32, alerted: false }]
-        : isMoonBase
+        : isMoonBase || isAlienGreenhouse
           ? []
           : isAsteroidOutpost
             ? [
@@ -543,7 +549,7 @@
                 { x: 585, y: 26, baseAngle: Math.PI * 0.5, sweep: 0.34, speed: 1.75, offset: 1.9, range: 175, fov: 0.3, alerted: false },
               ]
             : [{ x: 360, y: 26, baseAngle: Math.PI * 0.5, sweep: 0.42, speed: 1.35, offset: 0, range: 175, fov: 0.36, alerted: false }],
-      guards: isTraining || isMoonBase || isAsteroidOutpost
+      guards: isTraining || isMoonBase || isAsteroidOutpost || isAlienGreenhouse
         ? []
         : [{ x: 390, y: 304, minX: 340, maxX: 540, speed: 78, dir: 1, range: 115, alerted: false }],
       drones: isTraining || isMoonBase || isAsteroidOutpost
@@ -554,11 +560,17 @@
               { x: 640, y: 135, minX: 480, maxX: 730, speed: 122, dir: -1, baseY: 135, bobPhase: 1.8, alerted: false },
             ]
           : [{ x: 620, y: 120, minX: 560, maxX: 720, speed: 92, dir: 1, baseY: 120, bobPhase: 0, alerted: false }],
-      lasers: isTraining || isAsteroidOutpost
+      lasers: isTraining || isAsteroidOutpost || isAlienGreenhouse
         ? []
         : isMoonBase
           ? [{ x: 430, y1: 120, y2: 304, cycle: 4.8, offset: 0, state: 'off' }]
           : [{ x: 185, y1: 120, y2: 304, cycle: 3.4, offset: 0.2, state: 'off' }],
+      plantHazards: isAlienGreenhouse
+        ? [
+            { x: 340, y: 304, r: 22 },
+            { x: 560, y: 304, r: 22 },
+          ]
+        : [],
       safeSpot: isMoonBase ? { x: 255, y: 236, w: 110 } : null,
       debris: isAbandonedShip
         ? [
@@ -644,7 +656,18 @@
         { x: cssW * 0.47, y: gameState.floorY - 122, w: cssW * 0.17, h: 12 },
         { x: cssW * 0.68, y: gameState.floorY - 68, w: cssW * 0.13, h: 12 },
       ];
-      gameState.terminal = { x: cssW * 0.54, y: gameState.floorY - 122, w: 26, h: 36 };
+      gameState.terminal = gameState.isAlienGreenhouse
+        ? { x: cssW * 0.28, y: gameState.floorY - 68, w: 26, h: 36 }
+        : { x: cssW * 0.54, y: gameState.floorY - 122, w: 26, h: 36 };
+      if (gameState.terminal2) {
+        gameState.terminal2 = { x: cssW * 0.72, y: gameState.floorY - 68, w: 26, h: 36 };
+      }
+      if (gameState.plantHazards.length > 0) {
+        gameState.plantHazards[0].x = cssW * 0.38;
+        gameState.plantHazards[0].y = gameState.floorY;
+        gameState.plantHazards[1].x = cssW * 0.62;
+        gameState.plantHazards[1].y = gameState.floorY;
+      }
       gameState.item = {
         x: cssW * 0.32,
         y: gameState.floorY - 86,
@@ -709,7 +732,7 @@
           : gameState.isAbandonedShip
             ? 'Abandoned Ship (Medium): Find the Power Cell (E while visible), restore ship power at the Switch, and activate the Airlock!'
             : gameState.isAlienGreenhouse
-              ? 'Alien Greenhouse (Hard): Slip past the scanning drones through the humid mist and activate the Switch (E).'
+              ? 'Alien Greenhouse (Hard): Avoid toxic plants and scanning drones, then activate BOTH Switches (E) to unlock the door!'
               : 'Move with A/D or Arrows, R to Run, Space to Jump, S to Crouch. Activate the Switch (E).';
 
     if (gameRafId !== null) window.cancelAnimationFrame(gameRafId);
@@ -759,7 +782,7 @@
 
     // Locked blast door collision
     const door = gameState.door;
-    if (gameState.terminalHacked) {
+    if (isDoorUnlocked()) {
       door.openProgress = Math.min(1, door.openProgress + dt * 2.5);
     } else {
       door.openProgress = Math.max(0, door.openProgress - dt * 2.5);
@@ -829,6 +852,10 @@
     gameStateLabel.textContent = states.join(' · ');
   }
 
+  function isDoorUnlocked() {
+    return gameState.terminalHacked && (!gameState.terminal2 || gameState.terminal2Hacked);
+  }
+
   function handleInteract() {
     if (!gameActive || !gameState) return;
     const p = gameState.player;
@@ -869,20 +896,37 @@
       }
       gameState.terminalHacked = true;
       playUiTone(820, 0.12);
-      gamePrompt.textContent = gameState.isAbandonedShip
-        ? 'Ship power restored! Activate the Extraction Airlock (E while visible)!'
-        : 'Switch activated! Head to the Extraction Airlock on the right and press E.';
+      if (gameState.terminal2 && !gameState.terminal2Hacked) {
+        gamePrompt.textContent = 'Switch 1/2 activated! Activate the second Switch (E) to unlock the door.';
+      } else {
+        gamePrompt.textContent = gameState.isAbandonedShip
+          ? 'Ship power restored! Activate the Extraction Airlock (E while visible)!'
+          : 'Door unlocked! Head to the Extraction Airlock on the right and press E.';
+      }
+      return;
+    }
+
+    const term2 = gameState.terminal2;
+    const nearTerm2 = term2 && Math.abs(px - (term2.x + term2.w / 2)) < 54 && Math.abs(py - term2.y) < 48;
+    if (term2 && !gameState.terminal2Hacked && nearTerm2) {
+      gameState.terminal2Hacked = true;
+      playUiTone(860, 0.12);
+      gamePrompt.textContent = gameState.terminalHacked
+        ? 'Both switches activated! Door unlocked — head to the Airlock and press E.'
+        : 'Switch 2/2 activated! Activate Switch 1 (E) to unlock the door.';
       return;
     }
 
     const lock = gameState.airlock;
     const nearLock = Math.abs(px - (lock.x + lock.w / 2)) < 58 && Math.abs(py - lock.y) < 56;
     if (nearLock) {
-      if (!gameState.terminalHacked) {
+      if (!isDoorUnlocked()) {
         playUiTone(320, 0.1);
         gamePrompt.textContent = gameState.isAsteroidOutpost
           ? 'Exit locked. Collect the Keycard first (E while visible).'
-          : 'Airlock sealed. Activate the Security Switch first (E).';
+          : gameState.terminal2
+            ? 'Door locked. Activate both switches first (E while visible).'
+            : 'Airlock sealed. Activate the Security Switch first (E).';
         return;
       }
       if (!gameState.extracted) {
@@ -982,6 +1026,17 @@
         if (inBeamX && belowDrone) {
           drone.alerted = true;
           triggerAlert('Security Drone');
+        }
+      }
+    }
+
+    // Toxic Plant Hazards (Level 5)
+    for (const plant of gameState.plantHazards) {
+      if (canDetect) {
+        const hitX = Math.abs(px - plant.x) < plant.r + 6;
+        const hitY = p.y > plant.y - 34 && p.y - ph < plant.y;
+        if (hitX && hitY) {
+          triggerAlert('Toxic Alien Plant');
         }
       }
     }
@@ -1436,6 +1491,23 @@
       gameCtx.restore();
     }
 
+    // Toxic Plant Hazards (Level 5)
+    for (const plant of gameState.plantHazards) {
+      gameCtx.save();
+      gameCtx.fillStyle = 'rgba(217, 70, 239, 0.22)';
+      gameCtx.strokeStyle = '#e879f9';
+      gameCtx.lineWidth = 1.5;
+      gameCtx.beginPath();
+      gameCtx.arc(plant.x, plant.y - 16, plant.r, 0, Math.PI * 2);
+      gameCtx.fill();
+      gameCtx.stroke();
+      gameCtx.fillStyle = '#f0abfc';
+      gameCtx.beginPath();
+      gameCtx.arc(plant.x, plant.y - 16, 7, 0, Math.PI * 2);
+      gameCtx.fill();
+      gameCtx.restore();
+    }
+
     // Lasers (emitter caps + warning dashed line or active red beam)
     for (const laser of gameState.lasers) {
       drawLaser(gameCtx, laser);
@@ -1507,23 +1579,27 @@
       gameCtx.restore();
     }
 
-    // Security Switch / Terminal
-    if (terminal) {
-      gameCtx.fillStyle = gameState.terminalHacked ? '#22c55e' : '#38bdf8';
+    // Security Switch / Terminal(s)
+    const drawSwitch = (sw, active) => {
+      gameCtx.fillStyle = active ? '#22c55e' : '#38bdf8';
       gameCtx.beginPath();
-      gameCtx.roundRect(terminal.x, terminal.y - terminal.h, terminal.w, terminal.h, 3);
+      gameCtx.roundRect(sw.x, sw.y - sw.h, sw.w, sw.h, 3);
       gameCtx.fill();
       gameCtx.fillStyle = '#071022';
-      gameCtx.fillRect(terminal.x + 4, terminal.y - terminal.h + 5, terminal.w - 8, 12);
-      gameCtx.fillStyle = gameState.terminalHacked ? '#86efac' : '#bae6fd';
-      gameCtx.fillRect(terminal.x + 6, terminal.y - terminal.h + 22, terminal.w - 12, 4);
-    }
+      gameCtx.fillRect(sw.x + 4, sw.y - sw.h + 5, sw.w - 8, 12);
+      gameCtx.fillStyle = active ? '#86efac' : '#bae6fd';
+      gameCtx.fillRect(sw.x + 6, sw.y - sw.h + 22, sw.w - 12, 4);
+    };
+
+    if (terminal) drawSwitch(terminal, gameState.terminalHacked);
+    if (gameState.terminal2) drawSwitch(gameState.terminal2, gameState.terminal2Hacked);
 
     // Blast Door
-    drawDoor(gameCtx, door, gameState.terminalHacked);
+    const unlocked = isDoorUnlocked();
+    drawDoor(gameCtx, door, unlocked);
 
     // Extraction Airlock
-    drawAirlock(gameCtx, airlock, gameState.terminalHacked);
+    drawAirlock(gameCtx, airlock, unlocked);
 
     // Detailed side-view human astronaut
     drawAstronaut(gameCtx, p);
