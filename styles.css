@@ -514,6 +514,87 @@ body {
   color: #86efac;
 }
 
+/* Active Mission Game View */
+.game-view {
+  position: relative;
+  z-index: 2;
+  width: min(1080px, 100% - 2rem);
+  padding-block: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.game-view[hidden] {
+  display: none;
+}
+
+.game-hud {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1.1rem;
+  border-radius: 14px;
+  background: var(--color-panel-bg);
+  border: 1px solid var(--color-panel-border);
+  backdrop-filter: blur(12px);
+}
+
+.game-hud-left {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.game-state-pill {
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  background: rgba(94, 194, 255, 0.14);
+  border: 1px solid rgba(94, 194, 255, 0.35);
+  color: var(--color-accent-strong);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.game-hud-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+}
+
+.game-hud-controls kbd {
+  padding: 0.15rem 0.4rem;
+  border-radius: 5px;
+  border: 1px solid var(--color-btn-border);
+  background: #071022;
+  color: var(--color-accent-strong);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.75rem;
+}
+
+.game-canvas {
+  width: 100%;
+  height: clamp(300px, 54dvh, 460px);
+  border-radius: 16px;
+  border: 1px solid var(--color-panel-border);
+  background: rgba(4, 8, 20, 0.72);
+  backdrop-filter: blur(6px);
+  display: block;
+}
+
+.game-prompt {
+  margin: 0;
+  text-align: center;
+  font-size: 0.88rem;
+  color: var(--color-accent-strong);
+}
+
 /* Native Modal Dialogs */
 dialog {
   width: min(560px, calc(100% - 2rem));

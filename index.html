@@ -164,6 +164,37 @@
       </section>
     </section>
 
+    <!-- Play / Active Mission Stage -->
+    <section
+      id="game-view"
+      class="game-view"
+      hidden
+      aria-label="Active mission stage"
+    >
+      <div class="game-hud">
+        <div class="game-hud-left">
+          <span id="game-level-label" class="dash-kicker">LVL 01 // ORBITAL BREACH</span>
+          <span id="game-state-label" class="game-state-pill">Ready</span>
+        </div>
+        <div class="game-hud-controls" aria-label="Movement controls">
+          <span><kbd>A</kbd>/<kbd>D</kbd> or <kbd>←</kbd>/<kbd>→</kbd> Move</span>
+          <span><kbd>R</kbd> Run</span>
+          <span><kbd>Space</kbd> Jump</span>
+          <span><kbd>S</kbd> Crouch</span>
+          <span><kbd>G</kbd> Ghost</span>
+          <span><kbd>E</kbd> Interact</span>
+        </div>
+        <button id="exit-game-btn" class="chip-btn" type="button">
+          Dashboard
+        </button>
+      </div>
+
+      <canvas id="game-canvas" class="game-canvas"></canvas>
+      <p id="game-prompt" class="game-prompt" aria-live="polite">
+        Reach the Security Terminal and press E to hack it, then extract at the Airlock.
+      </p>
+    </section>
+
     <!-- Play / Mission Deployment Dialog -->
     <dialog id="dialog-play" closedby="any" aria-labelledby="dialog-play-title">
       <div class="dialog-head">
@@ -206,16 +237,16 @@
             <li>
               <div class="mechanic-head">
                 <strong>Movement</strong>
-                <kbd>W A S D / Arrows</kbd>
+                <kbd>A / D or Arrow Keys</kbd>
               </div>
-              <p>Move in any direction across station decks and zero-G corridors.</p>
+              <p>Move left or right across station decks and orbital platforms.</p>
             </li>
             <li>
               <div class="mechanic-head">
                 <strong>Running</strong>
-                <kbd>Shift + Move</kbd>
+                <kbd>R</kbd>
               </div>
-              <p>Sprint to cross open sectors quickly. Running increases noise and alerts nearby patrols.</p>
+              <p>Hold R while moving to sprint faster across open sectors.</p>
             </li>
             <li>
               <div class="mechanic-head">
@@ -227,9 +258,9 @@
             <li>
               <div class="mechanic-head">
                 <strong>Crouching</strong>
-                <kbd>C / Ctrl</kbd>
+                <kbd>S</kbd>
               </div>
-              <p>Lower your stance to fit through ventilation ducts, stay behind cover, and move quietly.</p>
+              <p>Hold S to lower your stance, slip under hazards, and stay behind low cover.</p>
             </li>
             <li>
               <div class="mechanic-head">
@@ -306,9 +337,12 @@
           <input id="opt-telemetry" type="checkbox" switch checked data-setting="showTelemetry" />
         </label>
       </div>
-      <form method="dialog" class="dialog-foot">
-        <button class="btn-primary" type="submit" autofocus>Save &amp; Close</button>
-      </form>
+      <div class="dialog-foot dialog-foot-split">
+        <button id="reset-settings-btn" class="btn-secondary" type="button">Reset Settings</button>
+        <form method="dialog">
+          <button class="btn-primary" type="submit" autofocus>Save &amp; Close</button>
+        </form>
+      </div>
     </dialog>
 
     <!-- Sound Dialog -->
@@ -323,6 +357,16 @@
         <label class="switch-row">
           <span>Master Audio</span>
           <input id="opt-sound-enabled" type="checkbox" switch checked data-setting="soundEnabled" />
+        </label>
+
+        <label class="switch-row">
+          <span>Music</span>
+          <input id="opt-music-enabled" type="checkbox" switch checked data-setting="musicEnabled" />
+        </label>
+
+        <label class="switch-row">
+          <span>Sound Effects (SFX)</span>
+          <input id="opt-sfx-enabled" type="checkbox" switch checked data-setting="sfxEnabled" />
         </label>
 
         <label class="field-row">
@@ -347,7 +391,7 @@
 
         <div class="sound-test-row">
           <button id="test-sound-btn" class="btn-secondary" type="button">
-            Test Audio Ping
+            Test SFX Ping
           </button>
         </div>
       </div>

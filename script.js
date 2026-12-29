@@ -7,6 +7,7 @@
   const quickSoundBtn = document.getElementById('quick-sound-btn');
   const playBtn = document.getElementById('play-btn');
   const testSoundBtn = document.getElementById('test-sound-btn');
+  const resetSettingsBtn = document.getElementById('reset-settings-btn');
   const resetOptionsBtn = document.getElementById('reset-options-btn');
   const deployReadout = document.getElementById('deploy-readout');
   const levelTrackerList = document.getElementById('level-tracker-list');
@@ -14,6 +15,13 @@
   const progressBarFill = document.getElementById('progress-bar-fill');
   const resetProgressBtn = document.getElementById('reset-progress-btn');
   const completeNextLevelBtn = document.getElementById('complete-next-level-btn');
+  const gameView = document.getElementById('game-view');
+  const gameCanvas = document.getElementById('game-canvas');
+  const gameCtx = gameCanvas.getContext('2d');
+  const gameLevelLabel = document.getElementById('game-level-label');
+  const gameStateLabel = document.getElementById('game-state-label');
+  const gamePrompt = document.getElementById('game-prompt');
+  const exitGameBtn = document.getElementById('exit-game-btn');
 
   const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   const HOLD_DURATION_MS = 2600;
@@ -38,6 +46,8 @@
     invertY: false,
     showTelemetry: true,
     soundEnabled: true,
+    musicEnabled: true,
+    sfxEnabled: true,
     masterVolume: 80,
     musicVolume: 65,
     sfxVolume: 85,
@@ -63,6 +73,7 @@
   let sequenceToken = 0;
   let supportsDisplayTransition;
   let audioCtx = null;
+  let musicNodes = null;
 
   function loadConfig() {
     try {
@@ -229,21 +240,76 @@
     el.hidden = false;
   }
 
-  function playUiTone(freq = 540, duration = 0.08) {
-    if (!config.soundEnabled || config.masterVolume === 0) return;
+  function ensureAudioContext() {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass) return;
-
+    if (!AudioContextClass) return null;
     if (!audioCtx) {
       audioCtx = new AudioContextClass();
     }
     if (audioCtx.state === 'suspended') {
       audioCtx.resume().catch(() => {});
     }
+    return audioCtx;
+  }
 
-    const now = audioCtx.currentTime;
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
+  function syncAmbientMusic() {
+    const shouldPlay = config.soundEnabled && config.musicEnabled && config.masterVolume > 0 && config.musicVolume > 0;
+    if (!shouldPlay) {
+      if (musicNodes && audioCtx) {
+        const now = audioCtx.currentTime;
+        musicNodes.gain.gain.setTargetAtTime(0.0001, now, 0.15);
+        const nodesToStop = musicNodes;
+        musicNodes = null;
+        window.setTimeout(() => {
+          nodesToStop.osc1.stop();
+          nodesToStop.osc2.stop();
+        }, 450);
+      }
+      return;
+    }
+
+    const ctxAudio = ensureAudioContext();
+    if (!ctxAudio) return;
+
+    const targetGain = (config.masterVolume / 100) * (config.musicVolume / 100) * 0.045;
+    if (!musicNodes) {
+      const osc1 = ctxAudio.createOscillator();
+      const osc2 = ctxAudio.createOscillator();
+      const filter = ctxAudio.createBiquadFilter();
+      const gain = ctxAudio.createGain();
+
+      osc1.type = 'sine';
+      osc1.frequency.value = 110;
+      osc2.type = 'triangle';
+      osc2.frequency.value = 164.81;
+
+      filter.type = 'lowpass';
+      filter.frequency.value = 420;
+
+      gain.gain.setValueAtTime(0.0001, ctxAudio.currentTime);
+      gain.gain.setTargetAtTime(targetGain, ctxAudio.currentTime, 0.4);
+
+      osc1.connect(filter);
+      osc2.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctxAudio.destination);
+
+      osc1.start();
+      osc2.start();
+      musicNodes = { osc1, osc2, gain };
+    } else {
+      musicNodes.gain.gain.setTargetAtTime(targetGain, ctxAudio.currentTime, 0.12);
+    }
+  }
+
+  function playUiTone(freq = 540, duration = 0.08) {
+    if (!config.soundEnabled || !config.sfxEnabled || config.masterVolume === 0 || config.sfxVolume === 0) return;
+    const ctxAudio = ensureAudioContext();
+    if (!ctxAudio) return;
+
+    const now = ctxAudio.currentTime;
+    const osc = ctxAudio.createOscillator();
+    const gain = ctxAudio.createGain();
     const level = (config.masterVolume / 100) * (config.sfxVolume / 100) * 0.14;
 
     osc.type = 'sine';
@@ -254,7 +320,7 @@
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
     osc.connect(gain);
-    gain.connect(audioCtx.destination);
+    gain.connect(ctxAudio.destination);
     osc.start(now);
     osc.stop(now + duration);
   }
@@ -299,6 +365,7 @@
         }
         saveConfig();
         syncUiFromConfig();
+        syncAmbientMusic();
       });
     });
 
@@ -306,15 +373,30 @@
       config.soundEnabled = !config.soundEnabled;
       saveConfig();
       syncUiFromConfig();
+      syncAmbientMusic();
       if (config.soundEnabled) playUiTone(620, 0.09);
     });
 
     testSoundBtn.addEventListener('click', () => {
+      syncAmbientMusic();
       playUiTone(680, 0.14);
     });
 
+    resetSettingsBtn.addEventListener('click', () => {
+      const settingsKeys = ['graphics', 'sensitivity', 'hudOpacity', 'screenShake', 'invertY', 'showTelemetry'];
+      for (const key of settingsKeys) {
+        config[key] = DEFAULT_CONFIG[key];
+      }
+      saveConfig();
+      syncUiFromConfig();
+      playUiTone(480, 0.09);
+    });
+
     resetOptionsBtn.addEventListener('click', () => {
-      config = { ...DEFAULT_CONFIG };
+      const optionKeys = ['mode', 'difficulty', 'sector', 'loadout', 'enemyDensity', 'ironman', 'friendlyFire', 'cloakHints'];
+      for (const key of optionKeys) {
+        config[key] = DEFAULT_CONFIG[key];
+      }
       saveConfig();
       syncUiFromConfig();
       playUiTone(480, 0.09);
@@ -359,6 +441,7 @@
       trigger.addEventListener('click', () => {
         const target = document.getElementById(trigger.dataset.dialog);
         if (target && !target.open) {
+          syncAmbientMusic();
           playUiTone(560, 0.07);
           target.showModal();
         }
@@ -366,20 +449,274 @@
     });
 
     playBtn.addEventListener('click', () => {
+      syncAmbientMusic();
       playUiTone(720, 0.12);
-      deployReadout.replaceChildren(
-        createReadoutLine('Mission Mode', config.mode),
-        createReadoutLine('Difficulty', config.difficulty),
-        createReadoutLine('Sector', config.sector),
-        createReadoutLine('Loadout', config.loadout),
-        createReadoutLine('Enemy Density', config.enemyDensity),
-        createReadoutLine('Ironman', config.ironman ? 'Enabled' : 'Disabled'),
-        createReadoutLine('Friendly Fire', config.friendlyFire ? 'Enabled' : 'Disabled'),
-        createReadoutLine('Audio', config.soundEnabled ? `On (${config.masterVolume}%)` : 'Muted'),
-      );
-      document.getElementById('dialog-play').showModal();
+      startGameSession();
     });
   }
+
+  /* Playable Mission Stage (A/D or Arrows, R Run, Space Jump, S Crouch, G Ghost, E Interact) */
+  const keysDown = new Set();
+  let gameRafId = null;
+  let gameActive = false;
+  let activeLevel = LEVELS[0];
+  let gameState = null;
+
+  function initGameState() {
+    const nextIncomplete = LEVELS.find((lvl) => !completedLevels.has(lvl.id)) || LEVELS[0];
+    activeLevel = nextIncomplete;
+    gameLevelLabel.textContent = `${activeLevel.code} // ${activeLevel.name.toUpperCase()}`;
+
+    return {
+      width: 900,
+      height: 360,
+      floorY: 304,
+      terminalHacked: false,
+      extracted: false,
+      player: {
+        x: 78,
+        y: 304,
+        vx: 0,
+        vy: 0,
+        width: 28,
+        standHeight: 54,
+        crouchHeight: 30,
+        facing: 1,
+        onGround: true,
+        crouching: false,
+        running: false,
+        ghostMode: false,
+      },
+      platforms: [
+        { x: 240, y: 236, w: 140, h: 12 },
+        { x: 460, y: 186, w: 150, h: 12 },
+        { x: 670, y: 236, w: 130, h: 12 },
+      ],
+      terminal: { x: 520, y: 186, w: 28, h: 38 },
+      airlock: { x: 820, y: 304, w: 42, h: 68 },
+    };
+  }
+
+  function resizeGameCanvas() {
+    if (!gameState) return;
+    const rect = gameCanvas.getBoundingClientRect();
+    const cssW = Math.max(320, Math.floor(rect.width));
+    const cssH = Math.max(240, Math.floor(rect.height));
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    gameCanvas.width = Math.floor(cssW * ratio);
+    gameCanvas.height = Math.floor(cssH * ratio);
+    gameCtx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    gameState.width = cssW;
+    gameState.height = cssH;
+    gameState.floorY = cssH - 48;
+    gameState.platforms = [
+      { x: cssW * 0.25, y: gameState.floorY - 68, w: cssW * 0.16, h: 12 },
+      { x: cssW * 0.49, y: gameState.floorY - 122, w: cssW * 0.17, h: 12 },
+      { x: cssW * 0.72, y: gameState.floorY - 68, w: cssW * 0.14, h: 12 },
+    ];
+    gameState.terminal = { x: cssW * 0.56, y: gameState.floorY - 122, w: 26, h: 36 };
+    gameState.airlock = { x: cssW - 76, y: gameState.floorY, w: 42, h: 68 };
+    if (gameState.player.y > gameState.floorY) {
+      gameState.player.y = gameState.floorY;
+    }
+  }
+
+  function startGameSession() {
+    dashboard.hidden = true;
+    gameView.hidden = false;
+    gameActive = true;
+    keysDown.clear();
+    gameState = initGameState();
+    resizeGameCanvas();
+    gamePrompt.textContent = 'Move with A/D or Arrows, R to Run, Space to Jump, S to Crouch. Hack the Terminal (E).';
+
+    if (gameRafId !== null) window.cancelAnimationFrame(gameRafId);
+    let lastTime = performance.now();
+    const tick = (now) => {
+      if (!gameActive) return;
+      const dt = Math.min(0.033, (now - lastTime) / 1000);
+      lastTime = now;
+      updateGame(dt);
+      drawGame();
+      gameRafId = window.requestAnimationFrame(tick);
+    };
+    gameRafId = window.requestAnimationFrame(tick);
+  }
+
+  function stopGameSession() {
+    gameActive = false;
+    keysDown.clear();
+    if (gameRafId !== null) {
+      window.cancelAnimationFrame(gameRafId);
+      gameRafId = null;
+    }
+    gameView.hidden = true;
+    showElement(dashboard);
+  }
+
+  function updateGame(dt) {
+    const p = gameState.player;
+    const moveLeft = keysDown.has('KeyA') || keysDown.has('ArrowLeft');
+    const moveRight = keysDown.has('KeyD') || keysDown.has('ArrowRight');
+    const wantRun = keysDown.has('KeyR');
+    const wantCrouch = keysDown.has('KeyS');
+
+    p.crouching = wantCrouch && p.onGround;
+    p.running = wantRun && !p.crouching && (moveLeft || moveRight);
+
+    const speed = p.crouching ? 120 : p.running ? 360 : 220;
+    let dir = 0;
+    if (moveLeft) dir -= 1;
+    if (moveRight) dir += 1;
+    if (dir !== 0) p.facing = dir;
+
+    p.vx = dir * speed;
+    p.x += p.vx * dt;
+    p.x = Math.max(16, Math.min(gameState.width - p.width - 16, p.x));
+
+    const prevY = p.y;
+    p.vy += 1250 * dt;
+    p.y += p.vy * dt;
+    p.onGround = false;
+
+    for (const plat of gameState.platforms) {
+      const withinX = p.x + p.width > plat.x && p.x < plat.x + plat.w;
+      if (withinX && p.vy >= 0 && prevY <= plat.y && p.y >= plat.y) {
+        p.y = plat.y;
+        p.vy = 0;
+        p.onGround = true;
+      }
+    }
+
+    if (p.y >= gameState.floorY) {
+      p.y = gameState.floorY;
+      p.vy = 0;
+      p.onGround = true;
+    }
+
+    const states = [];
+    if (p.ghostMode) states.push('Ghost Mode');
+    if (!p.onGround) states.push('Jumping');
+    else if (p.crouching) states.push('Crouching');
+    else if (p.running) states.push('Running');
+    else if (dir !== 0) states.push('Moving');
+    else states.push('Ready');
+    gameStateLabel.textContent = states.join(' · ');
+  }
+
+  function handleInteract() {
+    if (!gameActive || !gameState) return;
+    const p = gameState.player;
+    const px = p.x + p.width / 2;
+    const py = p.y;
+
+    const term = gameState.terminal;
+    const nearTerm = Math.abs(px - (term.x + term.w / 2)) < 54 && Math.abs(py - term.y) < 48;
+    if (!gameState.terminalHacked && nearTerm) {
+      gameState.terminalHacked = true;
+      playUiTone(820, 0.12);
+      gamePrompt.textContent = 'Terminal hacked! Head to the Extraction Airlock on the right and press E.';
+      return;
+    }
+
+    const lock = gameState.airlock;
+    const nearLock = Math.abs(px - (lock.x + lock.w / 2)) < 58 && Math.abs(py - lock.y) < 56;
+    if (nearLock) {
+      if (!gameState.terminalHacked) {
+        playUiTone(320, 0.1);
+        gamePrompt.textContent = 'Airlock sealed. Hack the Security Terminal first (E).';
+        return;
+      }
+      if (!gameState.extracted) {
+        gameState.extracted = true;
+        completedLevels.add(activeLevel.id);
+        saveProgress();
+        renderProgressTracker();
+        playUiTone(920, 0.16);
+        gamePrompt.textContent = `${activeLevel.code} Completed! Returning to Dashboard...`;
+        window.setTimeout(() => {
+          if (gameActive) stopGameSession();
+        }, 900);
+      }
+    }
+  }
+
+  function drawGame() {
+    const { width: w, height: h, floorY, platforms, terminal, airlock, player: p } = gameState;
+    gameCtx.clearRect(0, 0, w, h);
+
+    // Deck floor
+    gameCtx.fillStyle = 'rgba(18, 34, 66, 0.9)';
+    gameCtx.fillRect(0, floorY, w, h - floorY);
+    gameCtx.strokeStyle = 'rgba(94, 194, 255, 0.45)';
+    gameCtx.lineWidth = 2;
+    gameCtx.beginPath();
+    gameCtx.moveTo(0, floorY);
+    gameCtx.lineTo(w, floorY);
+    gameCtx.stroke();
+
+    // Platforms
+    for (const plat of platforms) {
+      gameCtx.fillStyle = 'rgba(30, 56, 102, 0.9)';
+      gameCtx.fillRect(plat.x, plat.y, plat.w, plat.h);
+      gameCtx.strokeStyle = 'rgba(142, 214, 255, 0.5)';
+      gameCtx.strokeRect(plat.x, plat.y, plat.w, plat.h);
+    }
+
+    // Security Terminal
+    gameCtx.fillStyle = gameState.terminalHacked ? '#22c55e' : '#38bdf8';
+    gameCtx.fillRect(terminal.x, terminal.y - terminal.h, terminal.w, terminal.h);
+    gameCtx.fillStyle = '#071022';
+    gameCtx.fillRect(terminal.x + 4, terminal.y - terminal.h + 5, terminal.w - 8, 12);
+
+    // Extraction Airlock
+    gameCtx.strokeStyle = gameState.terminalHacked ? '#22c55e' : 'rgba(158, 182, 212, 0.5)';
+    gameCtx.lineWidth = 2;
+    gameCtx.fillStyle = gameState.terminalHacked ? 'rgba(34, 197, 94, 0.18)' : 'rgba(15, 25, 48, 0.7)';
+    gameCtx.fillRect(airlock.x, airlock.y - airlock.h, airlock.w, airlock.h);
+    gameCtx.strokeRect(airlock.x, airlock.y - airlock.h, airlock.w, airlock.h);
+
+    // Ghost Operative
+    const ph = p.crouching ? p.crouchHeight : p.standHeight;
+    gameCtx.save();
+    gameCtx.globalAlpha = p.ghostMode ? 0.42 : 1;
+    gameCtx.fillStyle = p.ghostMode ? '#67e8f9' : '#eef6ff';
+    gameCtx.fillRect(p.x, p.y - ph, p.width, ph);
+
+    // Visor
+    const visorX = p.facing > 0 ? p.x + p.width - 12 : p.x + 3;
+    gameCtx.fillStyle = '#38bdf8';
+    gameCtx.fillRect(visorX, p.y - ph + 7, 9, 6);
+    gameCtx.restore();
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if (!gameActive) return;
+    if (['Space', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+      e.preventDefault();
+    }
+    keysDown.add(e.code);
+
+    if (e.code === 'Space' && gameState?.player.onGround) {
+      gameState.player.vy = -540;
+      gameState.player.onGround = false;
+      playUiTone(520, 0.08);
+    } else if (e.code === 'KeyG' && !e.repeat && gameState) {
+      gameState.player.ghostMode = !gameState.player.ghostMode;
+      playUiTone(gameState.player.ghostMode ? 680 : 440, 0.09);
+    } else if (e.code === 'KeyE' && !e.repeat) {
+      handleInteract();
+    } else if (e.code === 'Escape') {
+      stopGameSession();
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    keysDown.delete(e.code);
+  });
+
+  window.addEventListener('resize', resizeGameCanvas);
+  exitGameBtn.addEventListener('click', stopGameSession);
 
   function createReadoutLine(label, value) {
     const row = document.createElement('div');
