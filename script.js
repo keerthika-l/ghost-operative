@@ -524,19 +524,20 @@
       cameras: isTraining
         ? [{ x: 430, y: 26, baseAngle: Math.PI * 0.5, sweep: 0.36, speed: 0.55, range: 170, fov: 0.32, alerted: false }]
         : isMoonBase
-          ? [{ x: 360, y: 26, baseAngle: Math.PI * 0.5, sweep: 0.38, speed: 0.75, range: 170, fov: 0.34, alerted: false }]
+          ? []
           : [{ x: 360, y: 26, baseAngle: Math.PI * 0.5, sweep: 0.42, speed: 1.35, range: 175, fov: 0.36, alerted: false }],
-      guards: isTraining
+      guards: isTraining || isMoonBase
         ? []
-        : isMoonBase
-          ? [{ x: 420, y: 304, minX: 360, maxX: 550, speed: 58, dir: 1, range: 100, alerted: false }]
-          : [{ x: 390, y: 304, minX: 340, maxX: 540, speed: 78, dir: 1, range: 115, alerted: false }],
+        : [{ x: 390, y: 304, minX: 340, maxX: 540, speed: 78, dir: 1, range: 115, alerted: false }],
       drones: isTraining || isMoonBase
         ? []
         : [{ x: 620, y: 120, minX: 560, maxX: 720, speed: 92, dir: 1, baseY: 120, bobPhase: 0, alerted: false }],
-      lasers: isTraining || isMoonBase
+      lasers: isTraining
         ? []
-        : [{ x: 185, y1: 120, y2: 304, cycle: 3.4, offset: 0.2, state: 'off' }],
+        : isMoonBase
+          ? [{ x: 430, y1: 120, y2: 304, cycle: 4.8, offset: 0, state: 'off' }]
+          : [{ x: 185, y1: 120, y2: 304, cycle: 3.4, offset: 0.2, state: 'off' }],
+      safeSpot: isMoonBase ? { x: 255, y: 236, w: 110 } : null,
       hints: isTraining
         ? [
             { x: 115, y: 170, title: 'SAFE ZONE · MOVE', keys: 'A / D or ← / → · R' },
@@ -578,6 +579,19 @@
         { x: cssW * 0.5, y: gameState.floorY - 145, title: 'PASS & COLLECT', keys: 'Space · E (Visible)' },
         { x: cssW * 0.69, y: gameState.floorY - 180, title: 'OPEN EXIT', keys: 'Visible + E at Switch' },
       ];
+    } else if (gameState.isMoonBase) {
+      gameState.platforms = [
+        { x: cssW * 0.22, y: gameState.floorY - 68, w: cssW * 0.16, h: 12 },
+        { x: cssW * 0.54, y: gameState.floorY - 108, w: cssW * 0.17, h: 12 },
+      ];
+      gameState.safeSpot = { x: cssW * 0.23, y: gameState.floorY - 68, w: cssW * 0.14 };
+      gameState.item = { x: cssW * 0.3, y: gameState.floorY - 86, r: 10 };
+      gameState.terminal = { x: cssW * 0.62, y: gameState.floorY - 108, w: 26, h: 36 };
+      if (gameState.lasers[0]) {
+        gameState.lasers[0].x = cssW * 0.45;
+        gameState.lasers[0].y1 = Math.max(40, gameState.floorY - 170);
+        gameState.lasers[0].y2 = gameState.floorY;
+      }
     } else {
       gameState.platforms = [
         { x: cssW * 0.24, y: gameState.floorY - 68, w: cssW * 0.16, h: 12 },
@@ -630,7 +644,7 @@
     gamePrompt.textContent = gameState.isTraining
       ? 'Camera Practice: Use Ghost Mode (G) to pass the slow CCTV camera, then become visible to activate the Switch (E) and exit!'
       : gameState.isMoonBase
-        ? 'Moon Base (Easy): Explore the metal walkways, collect the Data Core, and use Ghost Mode (G) past security to reach the Airlock.'
+        ? 'Moon Base (Easy): Wait at the Safe Spot, cross the slow laser when clear, and press E at the Switch to open the exit!'
         : 'Move with A/D or Arrows, R to Run, Space to Jump, S to Crouch. Activate the Switch (E).';
 
     if (gameRafId !== null) window.cancelAnimationFrame(gameRafId);
@@ -894,9 +908,11 @@
     // Pulsing Lasers (off -> warning -> active)
     for (const laser of gameState.lasers) {
       const t = (gameState.elapsed + laser.offset) % laser.cycle;
-      if (t < 1.2) {
+      const offDur = laser.cycle >= 4.5 ? 2.0 : 1.2;
+      const warnDur = laser.cycle >= 4.5 ? 1.2 : 0.85;
+      if (t < offDur) {
         laser.state = 'off';
-      } else if (t < 2.05) {
+      } else if (t < offDur + warnDur) {
         laser.state = 'warning';
       } else {
         laser.state = 'on';
@@ -1065,6 +1081,19 @@
       gameCtx.strokeStyle = gameState.isMoonBase ? 'rgba(148, 163, 184, 0.65)' : 'rgba(142, 214, 255, 0.55)';
       gameCtx.lineWidth = 1;
       gameCtx.strokeRect(plat.x, plat.y, plat.w, plat.h);
+    }
+
+    // Safe Spot marker (Level 2)
+    if (gameState.safeSpot) {
+      const s = gameState.safeSpot;
+      gameCtx.save();
+      gameCtx.fillStyle = 'rgba(34, 197, 94, 0.2)';
+      gameCtx.fillRect(s.x, s.y - 6, s.w, 6);
+      gameCtx.fillStyle = '#86efac';
+      gameCtx.font = '700 10px sans-serif';
+      gameCtx.textAlign = 'center';
+      gameCtx.fillText('SAFE SPOT', s.x + s.w / 2, s.y - 12);
+      gameCtx.restore();
     }
 
     // Lasers (emitter caps + warning dashed line or active red beam)
