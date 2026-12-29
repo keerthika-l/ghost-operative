@@ -476,11 +476,13 @@
       width: 900,
       height: 360,
       floorY: 304,
+      elapsed: 0,
+      alertTimer: 0,
       terminalHacked: false,
       itemCollected: false,
       extracted: false,
       player: {
-        x: 78,
+        x: 42,
         y: 304,
         vx: 0,
         vy: 0,
@@ -497,13 +499,26 @@
         animTime: 0,
       },
       platforms: [
-        { x: 240, y: 236, w: 140, h: 12 },
-        { x: 460, y: 186, w: 150, h: 12 },
-        { x: 670, y: 236, w: 130, h: 12 },
+        { x: 220, y: 236, w: 140, h: 12 },
+        { x: 440, y: 186, w: 150, h: 12 },
+        { x: 640, y: 236, w: 120, h: 12 },
       ],
-      terminal: { x: 520, y: 186, w: 28, h: 38 },
-      item: { x: 300, y: 236, r: 10 },
-      airlock: { x: 820, y: 304, w: 42, h: 68 },
+      terminal: { x: 500, y: 186, w: 26, h: 36 },
+      item: { x: 280, y: 218, r: 10 },
+      door: { x: 755, y: 304, w: 18, h: 84, openProgress: 0 },
+      airlock: { x: 820, y: 304, w: 46, h: 72 },
+      cameras: [
+        { x: 360, y: 26, baseAngle: Math.PI * 0.5, sweep: 0.42, speed: 1.35, range: 175, fov: 0.36, alerted: false },
+      ],
+      guards: [
+        { x: 390, y: 304, minX: 340, maxX: 540, speed: 78, dir: 1, range: 115, alerted: false },
+      ],
+      drones: [
+        { x: 620, y: 120, minX: 560, maxX: 720, speed: 92, dir: 1, baseY: 120, bobPhase: 0, alerted: false },
+      ],
+      lasers: [
+        { x: 185, y1: 120, y2: 304, cycle: 3.4, offset: 0.2, state: 'off' },
+      ],
     };
   }
 
@@ -520,13 +535,31 @@
     gameState.height = cssH;
     gameState.floorY = cssH - 48;
     gameState.platforms = [
-      { x: cssW * 0.25, y: gameState.floorY - 68, w: cssW * 0.16, h: 12 },
-      { x: cssW * 0.49, y: gameState.floorY - 122, w: cssW * 0.17, h: 12 },
-      { x: cssW * 0.72, y: gameState.floorY - 68, w: cssW * 0.14, h: 12 },
+      { x: cssW * 0.24, y: gameState.floorY - 68, w: cssW * 0.16, h: 12 },
+      { x: cssW * 0.47, y: gameState.floorY - 122, w: cssW * 0.17, h: 12 },
+      { x: cssW * 0.68, y: gameState.floorY - 68, w: cssW * 0.13, h: 12 },
     ];
-    gameState.terminal = { x: cssW * 0.56, y: gameState.floorY - 122, w: 26, h: 36 };
-    gameState.item = { x: cssW * 0.33, y: gameState.floorY - 86, r: 10 };
-    gameState.airlock = { x: cssW - 76, y: gameState.floorY, w: 42, h: 68 };
+    gameState.terminal = { x: cssW * 0.54, y: gameState.floorY - 122, w: 26, h: 36 };
+    gameState.item = { x: cssW * 0.32, y: gameState.floorY - 86, r: 10 };
+    gameState.door.x = cssW - 128;
+    gameState.door.y = gameState.floorY;
+    gameState.airlock = { x: cssW - 76, y: gameState.floorY, w: 46, h: 72 };
+    gameState.cameras[0].x = cssW * 0.41;
+    gameState.guards[0].minX = cssW * 0.36;
+    gameState.guards[0].maxX = cssW * 0.61;
+    gameState.guards[0].y = gameState.floorY;
+    if (gameState.guards[0].x < gameState.guards[0].minX || gameState.guards[0].x > gameState.guards[0].maxX) {
+      gameState.guards[0].x = gameState.guards[0].minX + 20;
+    }
+    gameState.drones[0].minX = cssW * 0.62;
+    gameState.drones[0].maxX = cssW - 155;
+    gameState.drones[0].baseY = Math.max(76, gameState.floorY - 190);
+    if (gameState.drones[0].x < gameState.drones[0].minX || gameState.drones[0].x > gameState.drones[0].maxX) {
+      gameState.drones[0].x = gameState.drones[0].minX + 10;
+    }
+    gameState.lasers[0].x = cssW * 0.2;
+    gameState.lasers[0].y1 = Math.max(40, gameState.floorY - 165);
+    gameState.lasers[0].y2 = gameState.floorY;
     if (gameState.player.y > gameState.floorY) {
       gameState.player.y = gameState.floorY;
     }
@@ -586,6 +619,19 @@
     p.x = Math.max(16, Math.min(gameState.width - p.width - 16, p.x));
     p.animTime += dt * (p.running ? 13 : dir !== 0 ? 7.5 : 2.2);
 
+    // Locked blast door collision
+    const door = gameState.door;
+    if (gameState.terminalHacked) {
+      door.openProgress = Math.min(1, door.openProgress + dt * 2.5);
+    } else {
+      door.openProgress = Math.max(0, door.openProgress - dt * 2.5);
+    }
+    if (door.openProgress < 0.75 && p.y > door.y - door.h + 6) {
+      if (p.x + p.width > door.x && p.x < door.x + door.w) {
+        p.x = door.x - p.width;
+      }
+    }
+
     const prevY = p.y;
     p.vy += 1250 * dt;
     p.y += p.vy * dt;
@@ -605,6 +651,8 @@
       p.vy = 0;
       p.onGround = true;
     }
+
+    updateHazards(dt);
 
     if (p.ghostMode) {
       p.ghostTimer = Math.max(0, p.ghostTimer - dt);
@@ -697,32 +745,167 @@
     }
   }
 
+  function triggerAlert(source) {
+    if (gameState.alertTimer > 0) return;
+    gameState.alertTimer = 1.25;
+    const p = gameState.player;
+    p.x = 42;
+    p.y = gameState.floorY;
+    p.vx = 0;
+    p.vy = 0;
+    playUiTone(210, 0.2);
+    gamePrompt.textContent = `ALERT! Detected by ${source} — use Ghost Mode (G) or time your movement!`;
+  }
+
+  function updateHazards(dt) {
+    gameState.elapsed += dt;
+    if (gameState.alertTimer > 0) {
+      gameState.alertTimer = Math.max(0, gameState.alertTimer - dt);
+    }
+
+    const p = gameState.player;
+    const ph = p.crouching ? p.crouchHeight : p.standHeight;
+    const px = p.x + p.width / 2;
+    const py = p.y - ph / 2;
+    const canDetect = !p.ghostMode && gameState.alertTimer <= 0;
+
+    // CCTV Cameras
+    for (const cam of gameState.cameras) {
+      const angle = cam.baseAngle + Math.sin(gameState.elapsed * cam.speed) * cam.sweep;
+      cam.currentAngle = angle;
+      cam.alerted = false;
+      if (canDetect) {
+        const dx = px - cam.x;
+        const dy = py - cam.y;
+        const dist = Math.hypot(dx, dy);
+        const targetAngle = Math.atan2(dy, dx);
+        const diff = Math.abs(Math.atan2(Math.sin(targetAngle - angle), Math.cos(targetAngle - angle)));
+        if (dist < cam.range && diff < cam.fov) {
+          cam.alerted = true;
+          triggerAlert('CCTV Camera');
+        }
+      }
+    }
+
+    // Patrol Guards
+    for (const guard of gameState.guards) {
+      guard.x += guard.dir * guard.speed * dt;
+      if (guard.x >= guard.maxX) {
+        guard.x = guard.maxX;
+        guard.dir = -1;
+      } else if (guard.x <= guard.minX) {
+        guard.x = guard.minX;
+        guard.dir = 1;
+      }
+      guard.alerted = false;
+      if (canDetect) {
+        const dx = px - guard.x;
+        const inFront = guard.dir > 0 ? dx > 0 && dx < guard.range : dx < 0 && -dx < guard.range;
+        const sameLevel = Math.abs(p.y - guard.y) < 38;
+        if (inFront && sameLevel) {
+          guard.alerted = true;
+          triggerAlert('Patrol Guard');
+        }
+      }
+    }
+
+    // Security Drones
+    for (const drone of gameState.drones) {
+      drone.x += drone.dir * drone.speed * dt;
+      if (drone.x >= drone.maxX) {
+        drone.x = drone.maxX;
+        drone.dir = -1;
+      } else if (drone.x <= drone.minX) {
+        drone.x = drone.minX;
+        drone.dir = 1;
+      }
+      drone.bobPhase += dt * 3.2;
+      drone.y = drone.baseY + Math.sin(drone.bobPhase) * 8;
+      drone.alerted = false;
+      if (canDetect) {
+        const inBeamX = Math.abs(px - drone.x) < 26;
+        const belowDrone = py > drone.y && py < drone.y + 135;
+        if (inBeamX && belowDrone) {
+          drone.alerted = true;
+          triggerAlert('Security Drone');
+        }
+      }
+    }
+
+    // Pulsing Lasers (off -> warning -> active)
+    for (const laser of gameState.lasers) {
+      const t = (gameState.elapsed + laser.offset) % laser.cycle;
+      if (t < 1.2) {
+        laser.state = 'off';
+      } else if (t < 2.05) {
+        laser.state = 'warning';
+      } else {
+        laser.state = 'on';
+      }
+      if (canDetect && laser.state === 'on') {
+        const hitX = p.x + p.width > laser.x - 4 && p.x < laser.x + 4;
+        const hitY = p.y > laser.y1 && p.y - ph < laser.y2;
+        if (hitX && hitY) {
+          triggerAlert('Laser Barrier');
+        }
+      }
+    }
+  }
+
   function drawGame() {
-    const { width: w, height: h, floorY, platforms, terminal, airlock, player: p } = gameState;
+    const { width: w, height: h, floorY, platforms, terminal, door, airlock, player: p } = gameState;
     gameCtx.clearRect(0, 0, w, h);
 
     // Deck floor
-    gameCtx.fillStyle = 'rgba(18, 34, 66, 0.9)';
+    gameCtx.fillStyle = 'rgba(18, 34, 66, 0.92)';
     gameCtx.fillRect(0, floorY, w, h - floorY);
-    gameCtx.strokeStyle = 'rgba(94, 194, 255, 0.45)';
+    gameCtx.strokeStyle = 'rgba(94, 194, 255, 0.5)';
     gameCtx.lineWidth = 2;
     gameCtx.beginPath();
     gameCtx.moveTo(0, floorY);
     gameCtx.lineTo(w, floorY);
     gameCtx.stroke();
 
-    // Platforms
+    // Platforms (with beveled trim and support struts)
     for (const plat of platforms) {
-      gameCtx.fillStyle = 'rgba(30, 56, 102, 0.9)';
-      gameCtx.fillRect(plat.x, plat.y, plat.w, plat.h);
-      gameCtx.strokeStyle = 'rgba(142, 214, 255, 0.5)';
+      gameCtx.fillStyle = 'rgba(28, 52, 96, 0.95)';
+      gameCtx.beginPath();
+      gameCtx.roundRect(plat.x, plat.y, plat.w, plat.h, 3);
+      gameCtx.fill();
+      gameCtx.fillStyle = 'rgba(125, 211, 252, 0.45)';
+      gameCtx.fillRect(plat.x + 3, plat.y, plat.w - 6, 3);
+      gameCtx.strokeStyle = 'rgba(142, 214, 255, 0.55)';
+      gameCtx.lineWidth = 1;
       gameCtx.strokeRect(plat.x, plat.y, plat.w, plat.h);
+    }
+
+    // Lasers (emitter caps + warning dashed line or active red beam)
+    for (const laser of gameState.lasers) {
+      drawLaser(gameCtx, laser);
+    }
+
+    // CCTV Cameras
+    for (const cam of gameState.cameras) {
+      drawCamera(gameCtx, cam);
+    }
+
+    // Patrol Guards
+    for (const guard of gameState.guards) {
+      drawGuard(gameCtx, guard);
+    }
+
+    // Security Drones
+    for (const drone of gameState.drones) {
+      drawDrone(gameCtx, drone);
     }
 
     // Collectible Item (Data Core)
     if (!gameState.itemCollected) {
       const { x: ix, y: iy, r: ir } = gameState.item;
+      gameCtx.save();
       gameCtx.fillStyle = '#fbbf24';
+      gameCtx.shadowColor = '#f59e0b';
+      gameCtx.shadowBlur = 10;
       gameCtx.beginPath();
       gameCtx.moveTo(ix, iy - ir);
       gameCtx.lineTo(ix + ir, iy);
@@ -730,23 +913,220 @@
       gameCtx.lineTo(ix - ir, iy);
       gameCtx.closePath();
       gameCtx.fill();
+      gameCtx.restore();
     }
 
     // Security Switch / Terminal
     gameCtx.fillStyle = gameState.terminalHacked ? '#22c55e' : '#38bdf8';
-    gameCtx.fillRect(terminal.x, terminal.y - terminal.h, terminal.w, terminal.h);
+    gameCtx.beginPath();
+    gameCtx.roundRect(terminal.x, terminal.y - terminal.h, terminal.w, terminal.h, 3);
+    gameCtx.fill();
     gameCtx.fillStyle = '#071022';
     gameCtx.fillRect(terminal.x + 4, terminal.y - terminal.h + 5, terminal.w - 8, 12);
+    gameCtx.fillStyle = gameState.terminalHacked ? '#86efac' : '#bae6fd';
+    gameCtx.fillRect(terminal.x + 6, terminal.y - terminal.h + 22, terminal.w - 12, 4);
+
+    // Blast Door
+    drawDoor(gameCtx, door, gameState.terminalHacked);
 
     // Extraction Airlock
-    gameCtx.strokeStyle = gameState.terminalHacked ? '#22c55e' : 'rgba(158, 182, 212, 0.5)';
-    gameCtx.lineWidth = 2;
-    gameCtx.fillStyle = gameState.terminalHacked ? 'rgba(34, 197, 94, 0.18)' : 'rgba(15, 25, 48, 0.7)';
-    gameCtx.fillRect(airlock.x, airlock.y - airlock.h, airlock.w, airlock.h);
-    gameCtx.strokeRect(airlock.x, airlock.y - airlock.h, airlock.w, airlock.h);
+    drawAirlock(gameCtx, airlock, gameState.terminalHacked);
 
     // Detailed side-view human astronaut
     drawAstronaut(gameCtx, p);
+
+    // Red alert vignette flash
+    if (gameState.alertTimer > 0) {
+      gameCtx.fillStyle = `rgba(239, 68, 68, ${Math.min(0.28, gameState.alertTimer * 0.22)})`;
+      gameCtx.fillRect(0, 0, w, h);
+    }
+  }
+
+  function drawAlertBadge(ctx, x, y, text = '!') {
+    ctx.save();
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.arc(x, y, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, y + 0.5);
+    ctx.restore();
+  }
+
+  function drawCamera(ctx, cam) {
+    const angle = cam.currentAngle ?? cam.baseAngle;
+    ctx.save();
+
+    // Vision cone
+    ctx.fillStyle = cam.alerted ? 'rgba(239, 68, 68, 0.28)' : 'rgba(245, 158, 11, 0.14)';
+    ctx.beginPath();
+    ctx.moveTo(cam.x, cam.y);
+    ctx.arc(cam.x, cam.y, cam.range, angle - cam.fov, angle + cam.fov);
+    ctx.closePath();
+    ctx.fill();
+
+    // Ceiling mount & rotating camera body
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(cam.x - 6, 0, 12, cam.y - 4);
+    ctx.translate(cam.x, cam.y);
+    ctx.rotate(angle);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.beginPath();
+    ctx.roundRect(-8, -6, 20, 12, 3);
+    ctx.fill();
+    ctx.fillStyle = cam.alerted ? '#ef4444' : '#f59e0b';
+    ctx.beginPath();
+    ctx.arc(10, 0, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    if (cam.alerted) {
+      drawAlertBadge(ctx, cam.x, cam.y + 22);
+    }
+  }
+
+  function drawGuard(ctx, guard) {
+    ctx.save();
+    ctx.translate(guard.x, guard.y);
+    ctx.scale(guard.dir, 1);
+
+    // Forward sightline cone
+    ctx.fillStyle = guard.alerted ? 'rgba(239, 68, 68, 0.26)' : 'rgba(248, 113, 113, 0.13)';
+    ctx.beginPath();
+    ctx.moveTo(6, -38);
+    ctx.lineTo(guard.range, -54);
+    ctx.lineTo(guard.range, -14);
+    ctx.closePath();
+    ctx.fill();
+
+    // Armored guard silhouette
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(-7, -20, 6, 20);
+    ctx.fillRect(1, -20, 6, 20);
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.roundRect(-9, -42, 18, 24, 4);
+    ctx.fill();
+    ctx.fillStyle = '#475569';
+    ctx.beginPath();
+    ctx.arc(0, -49, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+    // Red visor
+    ctx.fillStyle = guard.alerted ? '#ff4d4d' : '#ef4444';
+    ctx.fillRect(2, -51, 6, 4);
+    ctx.restore();
+
+    if (guard.alerted) {
+      drawAlertBadge(ctx, guard.x, guard.y - 66);
+    }
+  }
+
+  function drawDrone(ctx, drone) {
+    ctx.save();
+    // Downward scanner beam
+    ctx.fillStyle = drone.alerted ? 'rgba(239, 68, 68, 0.26)' : 'rgba(245, 158, 11, 0.14)';
+    ctx.beginPath();
+    ctx.moveTo(drone.x - 6, drone.y + 8);
+    ctx.lineTo(drone.x + 6, drone.y + 8);
+    ctx.lineTo(drone.x + 28, drone.y + 135);
+    ctx.lineTo(drone.x - 28, drone.y + 135);
+    ctx.closePath();
+    ctx.fill();
+
+    // Drone hull & thruster pods
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(drone.x - 18, drone.y - 4, 36, 8);
+    ctx.fillStyle = '#64748b';
+    ctx.beginPath();
+    ctx.ellipse(drone.x, drone.y, 13, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = drone.alerted ? '#ff4d4d' : '#f59e0b';
+    ctx.beginPath();
+    ctx.arc(drone.x, drone.y + 2, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    if (drone.alerted) {
+      drawAlertBadge(ctx, drone.x, drone.y - 20);
+    }
+  }
+
+  function drawLaser(ctx, laser) {
+    ctx.save();
+    // Emitter nodes
+    const emitterColor = laser.state === 'on' ? '#ef4444' : laser.state === 'warning' ? '#fbbf24' : '#475569';
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(laser.x - 8, laser.y1 - 8, 16, 8);
+    ctx.fillRect(laser.x - 8, laser.y2 - 4, 16, 4);
+    ctx.fillStyle = emitterColor;
+    ctx.beginPath();
+    ctx.arc(laser.x, laser.y1, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (laser.state === 'warning') {
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.moveTo(laser.x, laser.y1);
+      ctx.lineTo(laser.x, laser.y2);
+      ctx.stroke();
+    } else if (laser.state === 'on') {
+      ctx.shadowColor = '#ef4444';
+      ctx.shadowBlur = 12;
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(laser.x, laser.y1);
+      ctx.lineTo(laser.x, laser.y2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawDoor(ctx, door, unlocked) {
+    ctx.save();
+    const slideOffset = door.openProgress * (door.h - 10);
+    const currentH = door.h - slideOffset;
+    ctx.fillStyle = unlocked ? '#1e3a2f' : '#334155';
+    ctx.fillRect(door.x, door.y - door.h, door.w, currentH);
+    ctx.strokeStyle = unlocked ? '#22c55e' : '#ef4444';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(door.x, door.y - door.h, door.w, currentH);
+
+    // Lock status light
+    ctx.fillStyle = unlocked ? '#22c55e' : '#ef4444';
+    ctx.beginPath();
+    ctx.arc(door.x + door.w / 2, door.y - door.h - 8, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawAirlock(ctx, airlock, unlocked) {
+    ctx.save();
+    ctx.strokeStyle = unlocked ? '#22c55e' : '#f59e0b';
+    ctx.lineWidth = 2.5;
+    ctx.fillStyle = unlocked ? 'rgba(34, 197, 94, 0.2)' : 'rgba(15, 25, 48, 0.78)';
+    ctx.fillRect(airlock.x, airlock.y - airlock.h, airlock.w, airlock.h);
+    ctx.strokeRect(airlock.x, airlock.y - airlock.h, airlock.w, airlock.h);
+
+    // Inner airlock seam
+    ctx.strokeStyle = 'rgba(203, 213, 225, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(airlock.x + airlock.w / 2, airlock.y - airlock.h + 14);
+    ctx.lineTo(airlock.x + airlock.w / 2, airlock.y);
+    ctx.stroke();
+
+    // Status beacon
+    ctx.fillStyle = unlocked ? '#22c55e' : '#f59e0b';
+    ctx.font = 'bold 9px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(unlocked ? 'EXIT' : 'LOCK', airlock.x + airlock.w / 2, airlock.y - airlock.h + 11);
+    ctx.restore();
   }
 
   function drawLimb(ctx, x1, y1, len1, angle1, len2, angle2, width, color, bootColor) {
