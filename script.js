@@ -35,7 +35,7 @@
     { id: 3, code: 'LVL 03', name: 'Asteroid Outpost (Medium)' },
     { id: 4, code: 'LVL 04', name: 'Abandoned Ship (Medium)' },
     { id: 5, code: 'LVL 05', name: 'Alien Greenhouse (Hard)' },
-    { id: 6, code: 'LVL 06', name: 'Void Dreadnought' },
+    { id: 6, code: 'LVL 06', name: 'Cargo Bay (Hard)' },
     { id: 7, code: 'LVL 07', name: 'Omega Extraction' },
   ];
 
@@ -477,6 +477,7 @@
     const isAsteroidOutpost = activeLevel.id === 3;
     const isAbandonedShip = activeLevel.id === 4;
     const isAlienGreenhouse = activeLevel.id === 5;
+    const isCargoBay = activeLevel.id === 6;
 
     return {
       width: 900,
@@ -487,6 +488,7 @@
       isAsteroidOutpost,
       isAbandonedShip,
       isAlienGreenhouse,
+      isCargoBay,
       elapsed: 0,
       alertTimer: 0,
       terminalHacked: false,
@@ -569,6 +571,12 @@
         ? [
             { x: 340, y: 304, r: 22 },
             { x: 560, y: 304, r: 22 },
+          ]
+        : [],
+      hazardAirlocks: isCargoBay
+        ? [
+            { x: 310, y: 304, w: 68, cycle: 3.8, offset: 0, state: 'sealed' },
+            { x: 550, y: 304, w: 68, cycle: 3.8, offset: 1.9, state: 'sealed' },
           ]
         : [],
       safeSpot: isMoonBase ? { x: 255, y: 236, w: 110 } : null,
@@ -706,6 +714,34 @@
         gameState.lasers[0].y1 = Math.max(40, gameState.floorY - 165);
         gameState.lasers[0].y2 = gameState.floorY;
       }
+      if (gameState.isCargoBay) {
+        gameState.platforms = [
+          // Stacked crate tower 1
+          { x: cssW * 0.18, y: gameState.floorY - 44, w: 54, h: 44, isCrate: true },
+          { x: cssW * 0.2, y: gameState.floorY - 88, w: 46, h: 44, isCrate: true, tint: '#b45309' },
+          // Moving cargo lift 1
+          { x: cssW * 0.34, y: gameState.floorY - 104, w: 96, h: 12, moving: { minX: cssW * 0.3, maxX: cssW * 0.44, speed: 75, dir: 1 }, dx: 0 },
+          // Stacked crate tower 2
+          { x: cssW * 0.49, y: gameState.floorY - 50, w: 58, h: 50, isCrate: true },
+          { x: cssW * 0.51, y: gameState.floorY - 100, w: 48, h: 50, isCrate: true, tint: '#b45309' },
+          // Moving cargo lift 2
+          { x: cssW * 0.63, y: gameState.floorY - 110, w: 96, h: 12, moving: { minX: cssW * 0.6, maxX: cssW * 0.72, speed: 88, dir: -1 }, dx: 0 },
+        ];
+        gameState.item = { x: cssW * 0.225, y: gameState.floorY - 106, r: 10 };
+        gameState.terminal = { x: cssW * 0.525, y: gameState.floorY - 100, w: 26, h: 36 };
+        if (gameState.hazardAirlocks[0]) {
+          gameState.hazardAirlocks[0].x = cssW * 0.34;
+          gameState.hazardAirlocks[0].y = gameState.floorY;
+        }
+        if (gameState.hazardAirlocks[1]) {
+          gameState.hazardAirlocks[1].x = cssW * 0.64;
+          gameState.hazardAirlocks[1].y = gameState.floorY;
+        }
+        gameState.cameras = [];
+        gameState.guards = [];
+        gameState.drones = [];
+        gameState.lasers = [];
+      }
     }
 
     gameState.door.x = cssW - 128;
@@ -733,7 +769,9 @@
             ? 'Abandoned Ship (Medium): Find the Power Cell (E while visible), restore ship power at the Switch, and activate the Airlock!'
             : gameState.isAlienGreenhouse
               ? 'Alien Greenhouse (Hard): Avoid toxic plants and scanning drones, then activate BOTH Switches (E) to unlock the door!'
-              : 'Move with A/D or Arrows, R to Run, Space to Jump, S to Crouch. Activate the Switch (E).';
+              : gameState.isCargoBay
+                ? 'Cargo Bay (Hard): Climb stacked crates and moving lifts, avoid venting floor airlocks, and activate the Switch (E)!'
+                : 'Move with A/D or Arrows, R to Run, Space to Jump, S to Crouch. Activate the Switch (E).';
 
     if (gameRafId !== null) window.cancelAnimationFrame(gameRafId);
     let lastTime = performance.now();
@@ -793,6 +831,22 @@
       }
     }
 
+    // Move any moving platforms before landing checks
+    for (const plat of gameState.platforms) {
+      if (plat.moving) {
+        const oldX = plat.x;
+        plat.x += plat.moving.dir * plat.moving.speed * dt;
+        if (plat.x >= plat.moving.maxX) {
+          plat.x = plat.moving.maxX;
+          plat.moving.dir = -1;
+        } else if (plat.x <= plat.moving.minX) {
+          plat.x = plat.moving.minX;
+          plat.moving.dir = 1;
+        }
+        plat.dx = plat.x - oldX;
+      }
+    }
+
     const prevY = p.y;
     p.vy += 1250 * dt;
     p.y += p.vy * dt;
@@ -804,6 +858,9 @@
         p.y = plat.y;
         p.vy = 0;
         p.onGround = true;
+        if (plat.moving && plat.dx) {
+          p.x = Math.max(16, Math.min(gameState.width - p.width - 16, p.x + plat.dx));
+        }
       }
     }
 
