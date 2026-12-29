@@ -36,7 +36,7 @@
     { id: 4, code: 'LVL 04', name: 'Abandoned Ship (Medium)' },
     { id: 5, code: 'LVL 05', name: 'Alien Greenhouse (Hard)' },
     { id: 6, code: 'LVL 06', name: 'Cargo Bay (Hard)' },
-    { id: 7, code: 'LVL 07', name: 'Omega Extraction' },
+    { id: 7, code: 'LVL 07', name: 'Command Station (Super Hard)' },
   ];
 
   const DEFAULT_CONFIG = {
@@ -478,6 +478,7 @@
     const isAbandonedShip = activeLevel.id === 4;
     const isAlienGreenhouse = activeLevel.id === 5;
     const isCargoBay = activeLevel.id === 6;
+    const isCommandStation = activeLevel.id === 7;
 
     return {
       width: 900,
@@ -489,6 +490,7 @@
       isAbandonedShip,
       isAlienGreenhouse,
       isCargoBay,
+      isCommandStation,
       elapsed: 0,
       alertTimer: 0,
       terminalHacked: false,
@@ -529,7 +531,7 @@
           : isAlienGreenhouse
             ? { x: 255, y: 236, w: 26, h: 36 }
             : { x: 500, y: 186, w: 26, h: 36 },
-      terminal2: isAlienGreenhouse
+      terminal2: isAlienGreenhouse || isCommandStation
         ? { x: 685, y: 236, w: 26, h: 36 }
         : null,
       item: isTraining
@@ -540,6 +542,7 @@
             ? { x: 280, y: 218, r: 11, isPowerCell: true }
             : { x: 280, y: 218, r: 10 },
       door: { x: 755, y: 304, w: 18, h: 84, openProgress: 0 },
+      door2: isCommandStation ? { x: 430, y: 304, w: 18, h: 84, openProgress: 0 } : null,
       airlock: { x: 820, y: 304, w: 46, h: 72 },
       cameras: isTraining
         ? [{ x: 430, y: 26, baseAngle: Math.PI * 0.5, sweep: 0.36, speed: 0.55, offset: 0, range: 170, fov: 0.32, alerted: false }]
@@ -743,6 +746,32 @@
         gameState.guards = [];
         gameState.drones = [];
         gameState.lasers = [];
+      } else if (gameState.isCommandStation) {
+        gameState.platforms = [
+          { x: cssW * 0.19, y: gameState.floorY - 68, w: cssW * 0.16, h: 12 },
+          { x: cssW * 0.44, y: gameState.floorY - 118, w: cssW * 0.16, h: 12 },
+          { x: cssW * 0.65, y: gameState.floorY - 70, w: cssW * 0.15, h: 12 },
+        ];
+        gameState.item = { x: cssW * 0.52, y: gameState.floorY - 136, r: 10 };
+        gameState.terminal = { x: cssW * 0.27, y: gameState.floorY - 68, w: 26, h: 36 };
+        gameState.terminal2 = { x: cssW * 0.72, y: gameState.floorY - 70, w: 26, h: 36 };
+        gameState.door2 = { x: cssW * 0.46, y: gameState.floorY, w: 18, h: 84, openProgress: gameState.door2?.openProgress || 0 };
+        gameState.cameras = [
+          { x: cssW * 0.28, y: 26, baseAngle: Math.PI * 0.5, sweep: 0.44, speed: 1.4, offset: 0, range: Math.min(185, gameState.floorY - 35), fov: 0.34, alerted: false },
+          { x: cssW * 0.68, y: 26, baseAngle: Math.PI * 0.5, sweep: 0.4, speed: 1.95, offset: 1.4, range: Math.min(185, gameState.floorY - 35), fov: 0.32, alerted: false },
+        ];
+        gameState.guards = [
+          { x: cssW * 0.24, y: gameState.floorY, minX: cssW * 0.16, maxX: cssW * 0.41, speed: 92, dir: 1, range: 110, alerted: false },
+          { x: cssW * 0.56, y: gameState.floorY, minX: cssW * 0.5, maxX: cssW * 0.78, speed: 105, dir: -1, range: 115, alerted: false },
+        ];
+        gameState.drones = [
+          { x: cssW * 0.32, y: 110, minX: cssW * 0.2, maxX: cssW * 0.44, speed: 118, dir: 1, baseY: Math.max(76, gameState.floorY - 190), bobPhase: 0, alerted: false },
+          { x: cssW * 0.66, y: 125, minX: cssW * 0.52, maxX: cssW - 155, speed: 130, dir: -1, baseY: Math.max(88, gameState.floorY - 175), bobPhase: 1.6, alerted: false },
+        ];
+        gameState.lasers = [
+          { x: cssW * 0.15, y1: Math.max(40, gameState.floorY - 165), y2: gameState.floorY, cycle: 2.7, offset: 0, state: 'off' },
+          { x: cssW * 0.58, y1: Math.max(40, gameState.floorY - 165), y2: gameState.floorY, cycle: 3.1, offset: 1.3, state: 'off' },
+        ];
       }
     }
 
@@ -773,7 +802,9 @@
               ? 'Alien Greenhouse (Hard): Avoid toxic plants and scanning drones, then activate BOTH Switches (E) to unlock the door!'
               : gameState.isCargoBay
                 ? 'Cargo Bay — Timed Crossing: Plan Ghost Mode (G) across the moving lifts & camera, avoid venting airlocks, then press E at the Switch!'
-                : 'Move with A/D or Arrows, R to Run, Space to Jump, S to Crouch. Activate the Switch (E).';
+                : gameState.isCommandStation
+                  ? 'Command Station (Super Hard): Bypass guards, cameras, drones & lasers, and activate BOTH switches (E) to unlock all doors!'
+                  : 'Move with A/D or Arrows, R to Run, Space to Jump, S to Crouch. Activate the Switch (E).';
 
     if (gameRafId !== null) window.cancelAnimationFrame(gameRafId);
     let lastTime = performance.now();
@@ -830,6 +861,20 @@
     if (door.openProgress < 0.75 && p.y > door.y - door.h + 6) {
       if (p.x + p.width > door.x && p.x < door.x + door.w) {
         p.x = door.x - p.width;
+      }
+    }
+
+    if (gameState.door2) {
+      const d2 = gameState.door2;
+      if (gameState.terminalHacked) {
+        d2.openProgress = Math.min(1, d2.openProgress + dt * 2.5);
+      } else {
+        d2.openProgress = Math.max(0, d2.openProgress - dt * 2.5);
+      }
+      if (d2.openProgress < 0.75 && p.y > d2.y - d2.h + 6) {
+        if (p.x + p.width > d2.x && p.x < d2.x + d2.w) {
+          p.x = d2.x - p.width;
+        }
       }
     }
 
@@ -1518,6 +1563,52 @@
     ctx.restore();
   }
 
+  function drawCommandStationBackdrop(ctx, w, h, floorY, elapsed) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(10, 14, 28, 0.88)';
+    ctx.fillRect(0, 0, w, floorY);
+
+    // Armored command pillars
+    ctx.fillStyle = '#1e293b';
+    for (const px of [w * 0.14, w * 0.46, w * 0.78]) {
+      ctx.fillRect(px - 10, 0, 20, floorY);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(px - 2, 18, 4, 22);
+      ctx.fillStyle = '#1e293b';
+    }
+
+    // Holographic tactical bridge displays
+    for (const hx of [w * 0.28, w * 0.62]) {
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.12)';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.4)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(hx - 48, 48, 96, 46, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.55)';
+      ctx.beginPath();
+      ctx.arc(hx, 71, 14 + Math.sin(elapsed * 2) * 2, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Command Station badge
+    ctx.fillStyle = 'rgba(239, 68, 68, 0.18)';
+    ctx.strokeStyle = 'rgba(248, 113, 113, 0.5)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(16, 10, 246, 22, 999);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fecaca';
+    ctx.font = '700 10px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('COMMAND STATION // FINAL SECTOR 07', 28, 21);
+    ctx.restore();
+  }
+
   function drawGame() {
     const { width: w, height: h, floorY, platforms, terminal, door, airlock, player: p } = gameState;
     gameCtx.clearRect(0, 0, w, h);
@@ -1532,6 +1623,8 @@
       drawGreenhouseBackdrop(gameCtx, w, h, floorY, gameState.elapsed);
     } else if (gameState.isCargoBay) {
       drawCargoBayBackdrop(gameCtx, w, h, floorY);
+    } else if (gameState.isCommandStation) {
+      drawCommandStationBackdrop(gameCtx, w, h, floorY, gameState.elapsed);
     }
 
     // Deck floor (metal walkway grating on Moon Base)
@@ -1746,7 +1839,10 @@
     if (terminal) drawSwitch(terminal, gameState.terminalHacked);
     if (gameState.terminal2) drawSwitch(gameState.terminal2, gameState.terminal2Hacked);
 
-    // Blast Door
+    // Blast Door(s)
+    if (gameState.door2) {
+      drawDoor(gameCtx, gameState.door2, gameState.terminalHacked);
+    }
     const unlocked = isDoorUnlocked();
     drawDoor(gameCtx, door, unlocked);
 
